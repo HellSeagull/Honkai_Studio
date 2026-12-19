@@ -41,7 +41,16 @@ User-facing docs: `README.md` (short, for casual users; keeps a "Publish on YouT
     live use `Slider` (`self.drags`; an area drawn on a picture: `AreaDrag`); `slide(direction)` before a page change animates it (`slide_in()` = the shell's mode change: pass `present(p, base)` so panels can slide). A picture that takes seconds (first template preview…) goes through `in_background()`, never in a first paint. Settings files are
     watched with `studio/watch.py` (no reload buttons). In-app JSON editing uses `studio/sheet.py`.
 15. **Text never leaves its box**: measure with `p.tw()` / `p.wrap()` / `p.text(..., width=, lines=)` / `self.fit()`.
-    No `7.2 * len(text)` width guesses, no wrapped text without a reserved height.
+    No `7.2 * len(text)` width guesses, no wrapped text without a reserved height. Translations run longer
+    than English (French +20–30 %): every label is fitted or wrapped, never assumed short.
+16. **Interface text is translated** (`studio/i18n.py`): wrap every user-visible string in `_("English text")` at the
+    moment it is shown; placeholders with named fields filled after it (`_("{n} clips").format(n=n)`), never a
+    sentence glued from pieces; plurals `ngettext("{n} clip", "{n} clips", n).format(n=n)`. Module-level texts
+    (lists, dataclasses) are marked `N_("…")` and translated where they are drawn (`_(NAME)`). Never translate user
+    content (titles, descriptions, tags, preset texts, `rules.json` / `descriptions.json`), preset / game / mode
+    data names (SUPERSTRING, HI3…), file names, OCR words (`identify.py`), CLI output, logs, traceback texts;
+    error dialogs shown to the user are translated. Don't name a throwaway variable `_` in a function that calls
+    `_()`. After adding texts run `tools\i18n_check.py --update` and translate the new `lang/fr.json` entries.
 
 ## Model & effort (applies the global `~/.claude/CLAUDE.md`)
 
@@ -61,7 +70,9 @@ apply here. Typical tiers in this project:
 ```
 main.py                 # entry: shell (no args) + Video Maker CLI (--study, --phases, --inbox, --identify…)
 Honkai Studio.bat      # launcher: creates .venv, installs libs, starts pythonw main.py
-studio/                # shell.py (window + modes: VIEWS table; a warm-up thread imports them, idle modes are built + painted
+studio/                # i18n.py (_ / N_ / ngettext, language choice: user_settings.json "language", absent = Windows
+                        #  language if lang/ has it; Settings › Language; shell.relanguage() repaints every mode live),
+                        # shell.py (window + modes: VIEWS table; a warm-up thread imports them, idle modes are built + painted
                         #  ahead hidden, class attr `preload = False` opts out (Recordings, Music Video, Library: they scan
                         #  folders); a mode change waits for the new mode's picture, then CanvasPage.slide_in), switcher.py, settings.py, appearance.py (backdrop), folders.py,
                         # canvaspage.py (shared page base), sheet.py (JSON settings sheet), watch.py (file watcher), librarypage.py,
@@ -114,6 +125,8 @@ animestudio/            # AnimeStudio CLI fork: version.py (pin), install.py, cl
 rules.json              # presets SUPERSTRING / MEMORIAL / STARWARD / ANOMALY: cuts, music, description, tags
 LICENSE, THIRD_PARTY_NOTICES.md, requirements.txt (root .venv), CONTRIBUTING.md, docs/releasing.md,
 tools/make_release.py   # release zip from tracked files only (refuses never-ship paths); dist/ is ignored
+lang/<code>.json        # interface translations (fr.json): {"English": "…"} + "_name", "_plural"; missing/empty = English
+tools/i18n_check.py     # _()/N_()/ngettext texts vs lang/*.json: missing, unused, {placeholder} mismatches; --update adds
 study/                  # phase library, cycles digits, cache (cache is safe to delete)
 calendar.json           # tracked: per game, each recurring content's round end / rotation (This week mode, edited in-app)
 checks.json, history.json  # local: test files for tools/check.py (never recycled by Done), score history

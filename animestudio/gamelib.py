@@ -34,6 +34,44 @@ from typing import Callable
 from . import cli
 from .install import ensure_installed, is_installed
 
+
+def N_(text: str) -> str:                       # marks a text for studio/i18n (this package prints English on the CLI)
+    return text
+
+
+# (pattern, template): the progress lines above as the Library page shows them, translated there with tr_status()
+STATUS_TEXTS = [
+    (r"Checking (?P<game>.+)'s bundle folder…", N_("Checking {game}'s bundle folder…")),
+    (r"Bundles unchanged since the last update: using the saved asset map\.",
+     N_("Bundles unchanged since the last update: using the saved asset map.")),
+    (r"Indexing the bundles: (?P<a>\d+) / (?P<b>\d+)", N_("Indexing the bundles: {a} / {b}")),
+    (r"Indexing (?P<game>.+)'s bundles \(once per game version, several minutes\)…",
+     N_("Indexing {game}'s bundles (once per game version, several minutes)…")),
+    (r"Naming pictures from the game's data cache…", N_("Naming pictures from the game's data cache…")),
+    (r"Reading the text map \((?P<mb>\d+) MB\)…", N_("Reading the text map ({mb} MB)…")),
+    (r"Names: avatar table found \((?P<n>\d+) names\)\.", N_("Names: avatar table found ({n} names).")),
+    (r"Naming light cones and relics…", N_("Naming light cones and relics…")),
+    (r"Downloading AnimeStudio…", N_("Downloading AnimeStudio…")),
+    (r"Downloading AnimeStudio… (?P<pct>\d+) %  \((?P<a>\d+) / (?P<b>\d+) MB\)",
+     N_("Downloading AnimeStudio… {pct} %  ({a} / {b} MB)")),
+    (r"Extracting (?P<game>.+) pictures from (?P<where>.+)…", N_("Extracting {game} pictures from {where}…")),
+    (r"AnimeStudio \((?P<a>\d+)/(?P<b>\d+)\): (?P<line>.*)", N_("AnimeStudio ({a}/{b}): {line}")),
+    (r"Sorting the library…", N_("Sorting the library…")),
+    (r"(?P<game>.+): (?P<n>\d+) pictures extracted, (?P<lib>\d+) in the library, (?P<chars>\d+) characters(?P<more>.*) "
+     r"named \((?P<s>\d+) s\)\.",
+     N_("{game}: {n} pictures extracted, {lib} in the library, {chars} characters{more} named ({s} s).")),
+]
+
+
+def tr_status(text: str, tr) -> str:
+    """A status line (see STATUS_TEXTS) through the translator tr (studio.i18n._); other lines (the tools' own
+    output, "Asset map: …") stay as they are."""
+    for rx, tpl in STATUS_TEXTS:
+        m = re.fullmatch(rx, text)
+        if m:
+            return tr(tpl).format(**m.groupdict())
+    return text
+
 PACKAGE = Path(__file__).resolve().parent
 ROOT = PACKAGE.parent
 GAMES_FILE = PACKAGE / "games.json"

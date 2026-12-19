@@ -13,12 +13,14 @@ What it shows is described, not drawn by hand, so any page can open one:
   Sheet(title, subtitle, groups, save)         save() writes the file; raise ValueError to refuse (the message
                                                is shown in the sheet); save_label= names the main button
 
+Titles, labels, hints and notes are shown as given: the host page passes them translated (_("…")). Weekday names
+are stored in English ("Wed 18:00") and only shown translated.
+
 The host page (a CanvasPage) calls sheet.draw(page, p, w, h) last in its layout, sends the mouse wheel to
 sheet.wheel(d, x, y) and Escape to page.close_sheet() (which closes an open picker first: sheet.popup).
 """
 from __future__ import annotations
 
-import calendar
 import copy
 import datetime as dt
 import tkinter as tk
@@ -27,6 +29,7 @@ from dataclasses import dataclass, field
 from PIL import Image
 
 from studio import datepick as DP
+from studio.i18n import _, weekday_short, month_name
 
 WHITE, DIM, FAINT, GOLD_HEX = "#ffffff", "#cfc8f2", "#8f88b8", "#f6d77a"
 RED = "#ff9f9f"
@@ -115,10 +118,10 @@ def parse(text: str, kind: str):
 
 
 class Sheet:
-    def __init__(self, title: str, subtitle: str, groups: list, save, save_label: str = "Save",
+    def __init__(self, title: str, subtitle: str, groups: list, save, save_label: str = "",
                  saved_msg: str = ""):
         self.title, self.subtitle, self.groups, self.save_fn = title, subtitle, groups, save
-        self.save_label, self.saved_msg = save_label, saved_msg      # the main button; the host's notice after it
+        self.save_label, self.saved_msg = save_label, saved_msg      # the main button ("" = Save); the host's notice
         self.original = copy.deepcopy([self._data(g) for g in groups])
         self.scroll = 0.0
         self.error = ""
@@ -145,16 +148,18 @@ class Sheet:
         self.wheels = []                      # (box, fn(±1)): the wheel over a stepper / month steps it
         x0, y0, x1, y1 = 150, 60, w - 60, h - 40
         p.glass((x0, y0, x1, y1), 22, tint=(24, 18, 60, 215))
-        p.text(x0 + 28, y0 + 20, self.title, 18, "semi")
+        p.text(x0 + 28, y0 + 20, page.fit(self.title, 18, "semi", x1 - x0 - 300), 18, "semi")
         p.text(x0 + 28, y0 + 54, self.subtitle, 10, fill=DIM, width=x1 - x0 - 300, lines=2)
         # Save / Cancel, top right
         bx = x1 - 28
-        for label, fn, key, main in ((self.save_label, self.do_save, "sh-save", True), ("Cancel", page.close_sheet,
-                                                                                "sh-cancel", False)):
+        bmax = (x1 - x0) * 0.25                       # each button at most a quarter of the sheet: its label fits
+        for label, fn, key, main in ((self.save_label or _("Save"), self.do_save, "sh-save", True),
+                                     (_("Cancel"), page.close_sheet, "sh-cancel", False)):
+            label = page.fit(label, 10, "semi", bmax - 36)
             bw = 36 + p.tw(label, 10, "semi")
             box = (bx - bw, y0 + 22, bx, y0 + 54)
             if main:
-                p.pill(box, YELLOW + (255,) if self.changed() or self.save_label != "Save" else (120, 112, 150, 255))
+                p.pill(box, YELLOW + (255,) if self.changed() or self.save_label else (120, 112, 150, 255))
                 p.text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, label, 10, "semi", fill="#1c1a12",
                        anchor="center")
             else:
@@ -201,10 +206,11 @@ class Sheet:
         if isinstance(g, Form):
             for f in g.fields:
                 if self.vis(y, y + ROW_H):
-                    p.text(x0 + 4, y + ROW_H / 2, f.label, 10, fill=DIM, anchor="w")
+                    p.text(x0 + 4, y + ROW_H / 2, self.page.fit(f.label, 10, "", 212), 10, fill=DIM, anchor="w")
                     self._cell(f"{gi}|{f.key}", g.data, f, x0 + 220, y)
                     if f.hint:
-                        p.text(x0 + 220 + f.width + 10, y + ROW_H / 2, f.hint, 8, fill=FAINT, anchor="w")
+                        hx0 = x0 + 220 + f.width + 10
+                        p.text(hx0, y + ROW_H / 2, self.page.fit(f.hint, 8, "", x1 - hx0), 8, fill=FAINT, anchor="w")
                 y += ROW_H + 4
             return y
         # Rows: a header, then one line per record (+ its sub-list)
@@ -217,7 +223,8 @@ class Sheet:
         for ri, row in enumerate(g.rows):
             y = self._row(gi, g, ri, row, x0, x1, y)
         if self.vis(y, y + 30):
-            self._button((x0, y + 2, x0 + 40 + p.tw("Add", 10, "semi") + 20, y + 30), "+  Add",
+            add = "+  " + _("Add")
+            self._button((x0, y + 2, x0 + p.tw(add, 10, "semi") + 40, y + 30), add,
                          lambda g=g: self._add(g), f"sh-add|{gi}")
         return y + 36
 
@@ -256,7 +263,7 @@ class Sheet:
                                 f"sh-sdel|{gi}|{ri}|{si}")
                 y += ROW_H + 4
             if self.vis(y, y + 26):
-                label = f"+  Add a {g.sub.label}"
+                label = "+  " + _("Add a {item}").format(item=g.sub.label)
                 self._button((x0 + 92, y, x0 + 92 + p.tw(label, 9, "semi") + 28, y + 26), label,
                              lambda items=items, new=g.sub.new: self._append(items, new), f"sh-sadd|{gi}|{ri}",
                              size=9)
@@ -310,7 +317,9 @@ class Sheet:
             on = self.popup and self.popup["data"] is data and self.popup["key"] == f.key
             p.glass(box, 8, tint=(255, 255, 255, 40 if on else 22))
             p.outline(box, 8, (246, 215, 122, 255) if on else (75, 67, 133, 255), 1)
-            p.text(box[0] + 8, cy, page.fit(text or "pick…", 10, "", f.width - 26), 10, fill=WHITE if text else FAINT,
+            if f.kind == "weektimes" and text:
+                text = ", ".join(self._week_label(e) for e in text.split(","))
+            p.text(box[0] + 8, cy, page.fit(text or _("pick…"), 10, "", f.width - 26), 10, fill=WHITE if text else FAINT,
                    anchor="w")
             p.icon(box[2] - 11, cy, "down", 7, DIM)
             page.hits.append((box, lambda: self._open(f.kind, data, f.key, box, f), f"sh|{key}"))
@@ -413,14 +422,15 @@ class Sheet:
         def nav(d):
             pp["ym"] = DP.add_months(*pp["ym"], d)
             page.redraw_later()
-        p.text((x0 + x1) / 2, y0 + 24, f"{calendar.month_name[m]} {y}", 11, "semi", anchor="center")
+        p.text((x0 + x1) / 2, y0 + 24, f"{month_name(m)} {y}", 11, "semi", anchor="center")
         for d, ic, bx in ((-1, "left", x0 + 22), (1, "right", x1 - 22)):
             p.icon(bx, y0 + 24, ic, 8, WHITE)
             page.hits.append(((bx - 16, y0 + 8, bx + 16, y0 + 40), lambda d=d: nav(d), f"sh-pop-nav|{d}"))
         self.wheels.append((panel, lambda d: nav(-d)))
         gx, gy = x0 + 12, y0 + 52
-        for i, n in enumerate(DP.WEEKDAY_NAMES):
-            p.text(gx + i * 36 + 18, gy + 8, n[:2], 8, "semi", fill=GOLD_HEX if i >= 5 else FAINT, anchor="center")
+        for i in range(7):
+            p.text(gx + i * 36 + 18, gy + 8, page.fit(weekday_short(i), 8, "semi", 34), 8, "semi",
+                   fill=GOLD_HEX if i >= 5 else FAINT, anchor="center")
         gy += 26
         try:
             chosen = dt.date.fromisoformat(str(get(pp["data"], pp["key"]) or "").strip())
@@ -444,6 +454,13 @@ class Sheet:
                     self._set(pp["data"], pp["key"], d.isoformat())
                     self._close()
                 page.hits.append(((cx - 17, cy - 16, cx + 17, cy + 16), pick, f"sh-pop-day|{d}"))
+
+    @staticmethod
+    def _week_label(e: str) -> str:
+        """One stored "Wed 18:00" as shown: the weekday translated."""
+        day, _sp, hm = e.strip().partition(" ")
+        names = [n.lower() for n in DP.WEEKDAY_NAMES]
+        return f"{weekday_short(names.index(day[:3].lower()))} {hm}".strip() if day[:3].lower() in names else e.strip()
 
     @staticmethod
     def _ends(pp) -> list[list[int]]:
@@ -470,7 +487,7 @@ class Sheet:
         def store():
             put(pp["data"], pp["key"], ", ".join(f"{DP.WEEKDAY_NAMES[d]} {h:02d}:{m:02d}" for d, h, m in ends))
             page.redraw_later()
-        title = f.label.upper() if f else "THE ROUND ENDS ON"
+        title = f.label.upper() if f else _("THE ROUND ENDS ON")
         p.text(x0 + 14, y0 + 12, page.fit(title, 8, "semi", x1 - x0 - 28), 8, "semi", fill=GOLD_HEX)
         y = y0 + 32
         for i, e in enumerate(ends):
@@ -481,8 +498,8 @@ class Sheet:
                     p.pill(b, YELLOW + (255,))
                 else:
                     p.glass(b, 15, tint=(255, 255, 255, 18))
-                p.text((b[0] + b[2]) / 2, y + 15, name, 9, "semi", fill="#1c1a12" if wd == e[0] else DIM,
-                       anchor="center")
+                p.text((b[0] + b[2]) / 2, y + 15, page.fit(weekday_short(wd), 9, "semi", 34), 9, "semi",
+                       fill="#1c1a12" if wd == e[0] else DIM, anchor="center")
                 page.hits.append((b, lambda e=e, wd=wd: (e.__setitem__(0, wd), store()), f"sh-pop-wd|{i}|{wd}"))
                 x += 40
             x += 8
@@ -500,12 +517,14 @@ class Sheet:
             if len(ends) > 1 or empty_ok:
                 self._x(x + 152, y + 15, lambda i=i: (ends.pop(i), store()), f"sh-pop-del|{i}")
             y += 40
-        self._button((x0 + 12, y, x0 + 12 + p.tw("+  Add a time", 9, "semi") + 28, y + 28), "+  Add a time",
+        add = page.fit("+  " + _("Add a time"), 9, "semi", x1 - x0 - 24 - 28)
+        self._button((x0 + 12, y, x0 + 12 + p.tw(add, 9, "semi") + 28, y + 28), add,
                      lambda: (ends.append(list(ends[-1]) if ends else [6, 22, 0]), store()), "sh-pop-add", size=9)
-        dw = 36 + p.tw("Done", 10, "semi")
+        done = page.fit(_("Done"), 10, "semi", 140)
+        dw = 36 + p.tw(done, 10, "semi")
         db = (x1 - 12 - dw, y1 - 42, x1 - 12, y1 - 12)
         p.pill(db, YELLOW + (255,))
-        p.text((db[0] + db[2]) / 2, (db[1] + db[3]) / 2, "Done", 10, "semi", fill="#1c1a12", anchor="center")
+        p.text((db[0] + db[2]) / 2, (db[1] + db[3]) / 2, done, 10, "semi", fill="#1c1a12", anchor="center")
         page.hits.append((db, self._close, "sh-pop-done"))
         if not ends and not empty_ok:
             ends.append([6, 22, 0])
@@ -598,7 +617,7 @@ class Sheet:
         except Exception as e:                 # never a silent Save (pythonw has no console)
             import traceback
             traceback.print_exc()
-            self.error = f"Not saved: {type(e).__name__}: {e}"
+            self.error = _("Not saved: {error}").format(error=f"{type(e).__name__}: {e}")
             self.page.redraw_later()
             return
         self.page.close_sheet(saved=True)

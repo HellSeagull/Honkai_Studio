@@ -960,7 +960,11 @@ def _styled_parts(markup):
 GIMP_EXES = ("gimp-console-3.exe", "gimp-console-3.0.exe")
 # GIMP is optional: template.json templates and prepared kits render with Pillow. Only .xcf templates need it
 # (reading their layers, preparing their kit, rendering them before that).
-GIMP_MISSING = "GIMP not found: Fast renderer only"
+def N_(text):                    # marks a text the app translates where it shows it (studio/i18n.py); no-op here
+    return text
+
+
+GIMP_MISSING = N_("GIMP not found: Fast renderer only")
 GIMP_NOT_FOUND = ("GIMP 3 not found: .xcf templates need it (Settings › Folders › GIMP 3 to pick its folder). "
                   "template.json templates render without it.")
 USER_SETTINGS = os.path.join(os.path.dirname(HERE), "user_settings.json")   # Honkai Studio's, key "gimp_folder"

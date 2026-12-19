@@ -13,29 +13,35 @@ import importlib.util
 import json
 from pathlib import Path
 
+from studio.i18n import N_, _
+
 ROOT = Path(__file__).resolve().parent.parent
 RECORDER = ROOT / "Recorder"
 
-ACTIONS = [("toggle_record", "Start / stop recording"),
-           ("save_replay", "Save the last moments (instant replay)"),
-           ("toggle_replay", "Instant replay on / off")]
+# (action, what it does): English (N_), shown with _()
+ACTIONS = [("toggle_record", N_("Start / stop recording")),
+           ("save_replay", N_("Save the last moments (instant replay)")),
+           ("toggle_replay", N_("Instant replay on / off"))]
+SHORT = {"toggle_record": N_("start / stop recording"), "save_replay": N_("save the last moments"),
+         "toggle_replay": N_("instant replay on / off")}          # the same, in a summary line
 
 # Shortcuts other programs register for themselves (the Recorder can't have them while they are on).
-# NVIDIA overlay (GeForce Experience / NVIDIA app) defaults, then the Windows Game Bar's.
+# NVIDIA overlay (GeForce Experience / NVIDIA app) defaults, then the Windows Game Bar's. English (N_), shown with _().
+NVIDIA = "NVIDIA overlay"
 TAKEN = {
-    "alt+z": ("NVIDIA overlay", "open the overlay"),
-    "alt+f9": ("NVIDIA overlay", "record"),
-    "alt+f10": ("NVIDIA overlay", "save instant replay"),
-    "alt+shift+f10": ("NVIDIA overlay", "instant replay on/off"),
-    "alt+f1": ("NVIDIA overlay", "screenshot"),
-    "alt+f2": ("NVIDIA overlay", "photo mode"),
-    "alt+f3": ("NVIDIA overlay", "game filter"),
-    "alt+f12": ("NVIDIA overlay", "FPS counter"),
-    "alt+r": ("NVIDIA overlay", "performance panel"),
-    "win+alt+r": ("Windows Game Bar", "record"),
-    "win+alt+g": ("Windows Game Bar", "record what happened"),
-    "win+alt+printscreen": ("Windows Game Bar", "screenshot"),
-    "win+g": ("Windows Game Bar", "open the Game Bar"),
+    "alt+z": (N_("NVIDIA overlay"), N_("open the overlay")),
+    "alt+f9": (N_("NVIDIA overlay"), N_("record")),
+    "alt+f10": (N_("NVIDIA overlay"), N_("save instant replay")),
+    "alt+shift+f10": (N_("NVIDIA overlay"), N_("instant replay on/off")),
+    "alt+f1": (N_("NVIDIA overlay"), N_("screenshot")),
+    "alt+f2": (N_("NVIDIA overlay"), N_("photo mode")),
+    "alt+f3": (N_("NVIDIA overlay"), N_("game filter")),
+    "alt+f12": (N_("NVIDIA overlay"), N_("FPS counter")),
+    "alt+r": (N_("NVIDIA overlay"), N_("performance panel")),
+    "win+alt+r": (N_("Windows Game Bar"), N_("record")),
+    "win+alt+g": (N_("Windows Game Bar"), N_("record what happened")),
+    "win+alt+printscreen": (N_("Windows Game Bar"), N_("screenshot")),
+    "win+g": (N_("Windows Game Bar"), N_("open the Game Bar")),
 }
 
 MOD_ORDER = ("ctrl", "alt", "shift", "win")
@@ -93,9 +99,9 @@ def update_config(changes: dict) -> str:
         try:
             cfg = json.loads(path.read_text(encoding="utf-8-sig"))
         except ValueError as e:
-            return f"⚠ Recorder\\config.json can't be read ({e}): fix it first."
+            return _("⚠ Recorder\\config.json can't be read ({error}): fix it first.").format(error=e)
         except OSError as e:
-            return f"⚠ Recorder\\config.json can't be read: {e}"
+            return _("⚠ Recorder\\config.json can't be read: {error}").format(error=e)
     for k, v in changes.items():
         if isinstance(v, dict) and isinstance(cfg.get(k), dict):
             cfg[k] = {**cfg[k], **v}
@@ -104,7 +110,7 @@ def update_config(changes: dict) -> str:
     try:
         path.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
     except OSError as e:
-        return f"⚠ Recorder\\config.json can't be written: {e}"
+        return _("⚠ Recorder\\config.json can't be written: {error}").format(error=e)
     return ""
 
 
@@ -130,7 +136,7 @@ def label(combo: str) -> str:
         if not x:
             continue
         out.append(SHOW.get(x) or (x.upper() if len(x) <= 3 else x.capitalize()))
-    return "+".join(out) or "none"
+    return "+".join(out) or _("none")
 
 
 def held_mods() -> list[str]:
@@ -157,12 +163,12 @@ def combo_of(keycode: int, mods: list[str]) -> tuple[str, str]:
     elif vk in VK_NAMES:
         key = VK_NAMES[vk]
     else:
-        return "", "That key can't be a Recorder hotkey: use F1–F12, a letter, a digit or a numpad key."
+        return "", _("That key can't be a Recorder hotkey: use F1–F12, a letter, a digit or a numpad key.")
     if len(key) == 1 and key.isalnum() and not (set(mods) & {"ctrl", "alt", "win"}):
-        return "", f"{label(key)} alone would fire while you type: hold Alt or Ctrl with it."
+        return "", _("{key} alone would fire while you type: hold Alt or Ctrl with it.").format(key=label(key))
     combo = normal("+".join(mods + [key]))
     if combo == "alt+f4":
-        return "", "Alt+F4 closes windows: choose another."
+        return "", _("Alt+F4 closes windows: choose another.")
     return combo, ""
 
 
@@ -171,12 +177,13 @@ def problems(action: str, combo: str, current: dict | None = None) -> list[str]:
     current = hotkeys() if current is None else current
     n = normal(combo)
     out = []
-    if n in TAKEN and (TAKEN[n][0] != "NVIDIA overlay" or has_nvidia()):
+    if n in TAKEN and (TAKEN[n][0] != NVIDIA or has_nvidia()):
         who, what = TAKEN[n]
-        out.append(f"{label(n)} is the {who}'s “{what}” shortcut: turn it off there, or choose another.")
+        out.append(_("{keys} is the {program}'s “{what}” shortcut: turn it off there, or choose another.").format(
+            keys=label(n), program=_(who), what=_(what)))
     for other, name in ACTIONS:
         if other != action and normal(current.get(other, "")) == n:
-            out.append(f"{label(n)} is also “{name}”.")
+            out.append(_("{keys} is also “{action}”.").format(keys=label(n), action=_(name)))
     return out
 
 
@@ -195,8 +202,9 @@ def set_hotkey(action: str, combo: str) -> str:
     err = update_config({"hotkeys": {action: normal(combo)}})
     if err:
         return err
-    name = dict(ACTIONS)[action]
-    return f"{name}: {label(combo)}, saved. A running Recorder switches to it within a few seconds."
+    name = _(dict(ACTIONS)[action])
+    return _("{action}: {keys}, saved. A running Recorder switches to it within a few seconds.").format(
+        action=name, keys=label(combo))
 
 
 # ------------------------------------------------------------------ games, detection
@@ -229,14 +237,17 @@ def detected_lines() -> list[str]:
         return []
     sw, sh = d["screen"]
     ow, oh = d["size"]
-    if d["size_auto"]:
-        how = "the whole screen" if (ow, oh) == (sw, sh) else "its largest 16:9 area"
-        size = f"Records {ow}×{oh}: automatic, {how} of your {sw}×{sh} screen."
+    if d["size_auto"] and (ow, oh) == (sw, sh):
+        size = _("Records {w}×{h}: automatic, your whole {sw}×{sh} screen.")
+    elif d["size_auto"]:
+        size = _("Records {w}×{h}: automatic, the largest 16:9 area of your {sw}×{sh} screen.")
     else:
-        size = f"Records {ow}×{oh} (set in Recorder\\config.json; your screen is {sw}×{sh})."
-    gpus = ", ".join(d["gpus"]) or "no graphics card found"
+        size = _("Records {w}×{h} (set in Recorder\\config.json; your screen is {sw}×{sh}).")
+    size = size.format(w=ow, h=oh, sw=sw, sh=sh)
+    gpus = ", ".join(d["gpus"]) or _("no graphics card found")
     if d["encoder_auto"]:
-        enc = f"Encoder: automatic, {d['encoder']} ({gpus}); the CPU if it can't start."
+        enc = _("Encoder: automatic, {encoder} ({gpus}); the CPU if it can't start.")
     else:
-        enc = f"Encoder: {d['encoder']} (set in Recorder\\config.json; {gpus})."
+        enc = _("Encoder: {encoder} (set in Recorder\\config.json; {gpus}).")
+    enc = enc.format(encoder=d["encoder"], gpus=gpus)
     return [size, enc]

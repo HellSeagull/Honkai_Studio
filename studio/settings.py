@@ -1,6 +1,7 @@
 """Settings mode of Honkai Studio.
   Look     the backdrop picture (any picture, enlarged to cover the screen) and how bright it shows
            (studio.appearance, shared by every mode)
+  Language the interface language (studio.i18n, lang/*.json; user_settings.json "language", absent = automatic)
   Folders  where cards and thumbnails are saved (user_settings.json card_folder, also read by the
            Template Generator), where the Recorder saves clips (Recorder\\config.json output_dir), and the game
            folders the picture extraction reads (studio.folders, animestudio.gamelib)
@@ -19,6 +20,8 @@ from tkinter import filedialog
 from PIL import Image, ImageGrab, ImageTk
 
 from studio import appearance as ap
+from studio import i18n
+from studio.i18n import N_, _, ngettext
 from studio.canvaspage import CanvasPage
 from studio.switcher import draw_switch
 from studio.folders import FOLDERS, same
@@ -29,10 +32,12 @@ from studio.look import (SIDE_W, SIDEBAR, DIM, FAINT, GOLD, GOLD_HEX, WHITE, YEL
 from videomaker.launcher import Recordings
 from videomaker.tgpage import PANEL_TINT
 
-PICS = [("Pictures", "*.png *.jpg *.jpeg *.webp *.bmp"), ("All files", "*.*")]
-PAGES = [("look", "\ue771", "Look"), ("folders", "folder", "Folders"), ("presets", "\ue8a5", "Presets"),
-         ("recorder", "\ue714", "Recorder"),
-         ("setup", "\ue8fb", "Setup")]
+PAGES = [("look", "\ue771", N_("Look")), ("language", "\ue774", N_("Language")), ("folders", "folder", N_("Folders")),
+         ("presets", "\ue8a5", N_("Presets")), ("recorder", "\ue714", N_("Recorder")), ("setup", "\ue8fb", N_("Setup"))]
+
+
+def pictures_filter() -> list[tuple[str, str]]:
+    return [(_("Pictures"), "*.png *.jpg *.jpeg *.webp *.bmp"), (_("All files"), "*.*")]
 
 
 def _open(path) -> Image.Image | None:
@@ -80,11 +85,11 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
 
     def apply(self, pic: Image.Image | None, source: str):
         if pic is None:
-            self.message = f"⚠ {source}: not a picture."
+            self.message = _("⚠ {source}: not a picture.").format(source=source)
             return self.redraw()
         if self.busy:
             return
-        self.busy = "Preparing…"
+        self.busy = _("Preparing…")
         self.message = ""
         self.redraw()
 
@@ -95,7 +100,7 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
             try:
                 msg = ap.set_background(pic, self.screen(), progress)
             except Exception as e:
-                msg = f"⚠ Could not set the background: {e}"
+                msg = _("⚠ Could not set the background: {error}").format(error=e)
             self.calls.put(lambda: self.applied(msg))
         threading.Thread(target=work, daemon=True).start()
 
@@ -112,7 +117,7 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
                 fn()
 
     def choose(self):
-        f = filedialog.askopenfilename(parent=self, title="Background picture", filetypes=PICS,
+        f = filedialog.askopenfilename(parent=self, title=_("Background picture"), filetypes=pictures_filter(),
                                        initialdir=str(Path.home() / "Pictures"))
         if f:
             self.apply(_open(f), Path(f).name)
@@ -127,18 +132,18 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
         if isinstance(got, list):
             got = next((_open(f) for f in got if _open(f) is not None), None)
         if got is None:
-            self.message = "⚠ No picture in the clipboard: copy one (right-click → Copy image), then Paste."
+            self.message = _("⚠ No picture in the clipboard: copy one (right-click → Copy image), then Paste.")
             return self.redraw()
-        self.apply(got, "Clipboard")
+        self.apply(got, _("Clipboard"))
 
     def use(self, f: Path):
         ap.use_from_history(f)
-        self.message = f"Background: {f.name} again."
+        self.message = _("Background: {file} again.").format(file=f.name)
         self.refresh_all()
 
     def default(self):
         ap.use_default()
-        self.message = "No picture: the violet night sky (Video Maker shows the best fight of the recordings)."
+        self.message = _("No picture: the violet night sky (Video Maker shows the best fight of the recordings).")
         self.refresh_all()
 
     def set_strength(self, v):
@@ -155,14 +160,14 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
 
     def open_folder(self, folder: str, create: bool = True):
         if not create and not Path(folder).is_dir():
-            self.message = f"⚠ {folder} doesn't exist: Change… to pick the right folder."
+            self.message = _("⚠ {folder} doesn't exist: Change… to pick the right folder.").format(folder=folder)
             return self.redraw()
         try:
             if create:
                 Path(folder).mkdir(parents=True, exist_ok=True)
             os.startfile(folder)
         except OSError as e:
-            self.message = f"⚠ Can't open {folder}: {e}"
+            self.message = _("⚠ Can't open {folder}: {error}").format(folder=folder, error=e)
             self.redraw()
 
     def set_folder(self, f, folder: str):
@@ -172,13 +177,14 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
         try:
             self.message = f.set(self.shell, folder)
         except Exception as e:
-            self.message = f"⚠ {f.title}: the folder couldn't be changed ({e})"
+            self.message = _("⚠ {folder}: the folder couldn't be changed ({error})").format(folder=f.title, error=e)
         self.refresh_all()
         self.redraw_later()
 
     def pick_folder(self, f):
         cur = f.get(self.shell)
-        d = filedialog.askdirectory(parent=self, title=f"{f.title}: {'read from' if f.reads else 'save in'}…",
+        title = _("{folder}: read from…") if f.reads else _("{folder}: save in…")
+        d = filedialog.askdirectory(parent=self, title=title.format(folder=f.title),
                                     initialdir=cur if Path(cur).is_dir() else None)
         if d:
             self.set_folder(f, str(Path(d)))
@@ -251,7 +257,8 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
         if icon:
             p.icon(box[0] + 22, (box[1] + box[3]) / 2, icon, 11)
             cx += 10
-        p.text(cx, (box[1] + box[3]) / 2, label, size, "semi", anchor="center")
+        room = box[2] - box[0] - 24 - (20 if icon else 0)
+        p.text(cx, (box[1] + box[3]) / 2, self.fit(label, size, "semi", room), size, "semi", anchor="center")
         self.hits.append((box, fn, key))
 
     def thumb(self, f: Path, size) -> Image.Image | None:
@@ -278,7 +285,10 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
                 p.outline((SIDE_W / 2 - 25, cy - 25, SIDE_W / 2 + 25, cy + 25), 25, GOLD + (255,), 2)
                 p.rect((0, cy - 16, 3, cy + 16), GOLD + (255,))
             p.icon(SIDE_W / 2, cy, icon, 16, WHITE if active else FAINT)
-            p.text(SIDE_W / 2, cy + 31, name, 8, fill=DIM if active else FAINT, anchor="n")
+            p.text(SIDE_W / 2, cy + 31, self.fit(_(name), 8, "", SIDE_W - 8), 8, fill=DIM if active else FAINT,
+                   anchor="n")
+        if self.page == "language":
+            return self.layout_language(p, w, h)
         if self.page == "folders":
             return self.layout_folders(p, w, h)
         if self.page == "recorder":
@@ -288,19 +298,14 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
         if self.page == "setup":
             return self.layout_setup(p, w, h)
 
-        x0 = 128
-        p.text(x0 + 2, 34, "Settings", 30, "semi", fill="#2a1f66")
-        p.text(x0, 32, "Settings", 30, "semi")
         cur = ap.wallpaper_path()
-        band_w, band_h, by = 600, 36, 104
-        p.paste(ribbon_band(p.K(band_w), p.K(band_h), p.K(90)), x0 - 10, by)
-        parts = ["Background", cur.name if cur else "violet sky", f"brightness {round(ap.strength() * 100)} %"]
-        p.text(x0 - 10 + band_w / 2, by + band_h / 2, "    ✦    ".join(parts), 11, "semi", anchor="center")
+        self.header(p, [_("Background"), cur.name if cur else _("violet sky"),
+                        _("brightness {pct} %").format(pct=round(ap.strength() * 100))])
 
         px0, py0, px1, py1 = 120, 160, w - 36, h - 140
         p.glass((px0, py0, px1, py1), 20, tint=PANEL_TINT)
         X, Y = px0 + 28, py0 + 22
-        p.text(X, Y, "BACKGROUND", 10, "semi", fill=GOLD_HEX)
+        self.label(p, X, Y, _("BACKGROUND"), px1 - px0 - 56)
         # preview: the backdrop as the app draws it
         pw = min((px1 - px0) * 0.52, (py1 - py0 - 200) * 16 / 9)
         ph = pw * 9 / 16
@@ -312,28 +317,32 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
             self._preview = (key, rounded_picture(prev.convert("RGB"), (PW, PH), p.K(12)))
         p.composite(self._preview[1], p.K(bx0), p.K(by0))
         p.outline((bx0, by0, bx0 + pw, by0 + ph), 12, (255, 255, 255, 90), 1)
-        p.text(bx0 + 14, by0 + ph - 14, "Preview (as every mode draws it)", 8, fill=DIM, anchor="sw")
+        p.text(bx0 + 14, by0 + ph - 14, self.fit(_("Preview (as every mode draws it)"), 8, "", pw - 28), 8, fill=DIM,
+               anchor="sw")
         if self.busy:
             p.rect((bx0, by0 + ph / 2 - 22, bx0 + pw, by0 + ph / 2 + 22), (10, 8, 30, 170))
-            p.text(bx0 + pw / 2, by0 + ph / 2, self.busy, 11, "semi", anchor="center")
+            p.text(bx0 + pw / 2, by0 + ph / 2, self.fit(self.busy, 11, "semi", pw - 24), 11, "semi", anchor="center")
 
         # right: the picture, the brightness
         rx0, rx1 = bx0 + pw + 36, px1 - 28
         y = by0
         bw = rx1 - rx0
-        self.pill_button(p, (rx0, y, rx1, y + 40), "Choose picture…", self.choose, "choose", "folder")
+        self.pill_button(p, (rx0, y, rx1, y + 40), _("Choose picture…"), self.choose, "choose", "folder")
         y += 50
-        self.pill_button(p, (rx0, y, rx1, y + 40), "Paste from clipboard  (Ctrl+V)", self.paste, "paste", "")
+        self.pill_button(p, (rx0, y, rx1, y + 40), _("Paste from clipboard  (Ctrl+V)"), self.paste, "paste", "")
         y += 50
-        self.pill_button(p, (rx0, y, rx1, y + 40), "No picture (violet sky)", self.default, "default", "")
+        self.pill_button(p, (rx0, y, rx1, y + 40), _("No picture (violet sky)"), self.default, "default", "")
         y += 56
         sw, sh = self.screen()
-        how = ("upscaled with the AI upscaler (Real-ESRGAN, anime)" if ap.REALESRGAN.exists()
-               else "enlarged (AI upscaler not found)")
-        p.text(rx0, y, f"A picture smaller than your screen ({sw}×{sh}) is {how}, then fitted to cover it. "
-                       "Every picture used is kept below.", 9, fill=DIM, width=bw)
+        if ap.REALESRGAN.exists():
+            how = _("A picture smaller than your screen ({w}×{h}) is upscaled with the AI upscaler (Real-ESRGAN, "
+                    "anime), then fitted to cover it. Every picture used is kept below.")
+        else:
+            how = _("A picture smaller than your screen ({w}×{h}) is enlarged (AI upscaler not found), then fitted "
+                    "to cover it. Every picture used is kept below.")
+        p.text(rx0, y, how.format(w=sw, h=sh), 9, fill=DIM, width=bw, lines=3)
         y += 62
-        p.text(rx0, y, "Brightness of the picture", 10, "semi")
+        p.text(rx0, y, self.fit(_("Brightness of the picture"), 10, "semi", bw), 10, "semi")
         y += 28
         cur_s = ap.strength()
         n = len(ap.STRENGTHS)
@@ -347,18 +356,18 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
                    fill="#1c1838" if on else WHITE, anchor="center")
             self.hits.append((b, lambda v=v: self.set_strength(v), f"st:{v}"))
         y += 40
-        p.text(rx0, y, "Lower = darker, easier to read. 72 % was the old look.", 9, fill=DIM, width=bw)
+        p.text(rx0, y, _("Lower = darker, easier to read. 72 % was the old look."), 9, fill=DIM, width=bw, lines=2)
 
         # history
         hy = by0 + ph + 26
-        p.text(X, hy, "USED BEFORE", 10, "semi", fill=GOLD_HEX)
+        self.label(p, X, hy, _("USED BEFORE"), px1 - px0 - 56)
         hy += 28
         tw, th, gap = 160, 90, 12
         room = int((px1 - 28 - X + gap) // (tw + gap))
         hist = ap.history()
         cur_bytes = cur.stat().st_size if cur else -1
         if not hist:
-            p.text(X, hy + 4, "Nothing yet.", 9, fill=FAINT)
+            p.text(X, hy + 4, _("Nothing yet."), 9, fill=FAINT)
         for i, f in enumerate(hist[:max(0, room)]):
             tx = X + i * (tw + gap)
             if hy + th > py1 - 10:
@@ -372,7 +381,77 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
                 p.outline((tx, hy, tx + tw, hy + th), 8, GOLD + ((255,) if used else (170,)), 2 if used else 1)
             self.hits.append(((tx, hy, tx + tw, hy + th), lambda f=f: self.use(f), f"h:{f.name}"))
 
-        self.notices(p, w, h, self.message or "Choose a picture or paste one: it becomes the backdrop of every mode.")
+        self.notices(p, w, h, self.message or _("Choose a picture or paste one: it becomes the backdrop of every mode."))
+
+    # ------------------------------------------------------------ Language page
+    def set_language(self, code: str):
+        """code "" = automatic. Saved in user_settings.json "language"; every mode shows it at once (no restart)."""
+        if code == i18n.setting():
+            return
+        i18n.set_language(code)
+        name = dict(i18n.languages()).get(i18n.current(), i18n.current())
+        self.message = (_("Language: automatic ({name}).") if not code else _("Language: {name}.")).format(name=name)
+        self.shell.relanguage()                # this page repaints with the others
+
+    def language_cards(self, p, X, X1, y, h=84) -> float:
+        """One card per choice (Automatic, English, each lang/*.json), the chosen one outlined. Returns the bottom."""
+        langs = i18n.languages()
+        names = dict(langs)
+        chosen = i18n.setting()
+        sysl = i18n.system_language()
+        if sysl in names:
+            auto = _("Windows language: {name}.").format(name=names[sysl])
+        else:
+            auto = _("Windows language ({code}) has no translation yet: English.").format(code=sysl or "?")
+        rows = [("", _("Automatic"), auto)]
+        for code, name in langs:
+            if code == "en":
+                rows.append((code, name, _("Built in.")))
+            else:
+                done, total = i18n.completeness(code)
+                pct = round(100 * done / total) if total else 0
+                rows.append((code, name, _("{pct} % translated · lang/{code}.json").format(pct=pct, code=code)))
+        gap = 16
+        cols = max(1, min(len(rows), int((X1 - X + gap) // (250 + gap))))
+        cw = min(320, (X1 - X - gap * (cols - 1)) / cols)
+        for i, (code, name, line) in enumerate(rows):
+            col, row = i % cols, i // cols
+            b = (X + col * (cw + gap), y + row * (h + gap), X + col * (cw + gap) + cw, y + row * (h + gap) + h)
+            on = code == chosen
+            p.glass(b, 14, tint=(40, 34, 90, 150) if on else (10, 8, 30, 90))
+            if on:
+                p.outline(b, 14, GOLD + (255,), 2)
+            cx, cy = b[0] + 30, b[1] + h / 2
+            p.circle(cx, cy, 26, GOLD + (255,) if on else (255, 255, 255, 40))
+            if on:
+                p.icon(cx, cy, "check", 10, "#1c1838")
+            tw = cw - 66
+            p.text(b[0] + 54, b[1] + 14, self.fit(name, 12, "semi", tw), 12, "semi")
+            p.text(b[0] + 54, b[1] + 40, line, 8, fill=DIM if on else FAINT, width=tw, lines=2)
+            if not on:
+                self.hits.append((b, lambda c=code: self.set_language(c), f"lang:{code}"))
+        return y + ((len(rows) + cols - 1) // cols) * (h + gap) - gap
+
+    def layout_language(self, p, w, h):
+        names = dict(i18n.languages())
+        cur = i18n.current()
+        self.header(p, [_("Language"), names.get(cur, cur), _("automatic") if not i18n.setting() else _("chosen")])
+        px0, py0, px1, py1 = 120, 160, w - 36, h - 140
+        p.glass((px0, py0, px1, py1), 20, tint=PANEL_TINT)
+        X, X1, y = px0 + 28, px1 - 28, py0 + 22
+        self.label(p, X, y, _("INTERFACE LANGUAGE"), X1 - X)
+        y = self.language_cards(p, X, X1, y + 32) + 26
+        for text, fill in ((_("Only the app's own texts change: your titles, descriptions, tags and preset texts stay "
+                              "as you wrote them, and game and preset names stay as they are."), DIM),
+                           (_("A text not translated yet shows in English. To add a language, copy a lang/*.json "
+                              "file and translate it: CONTRIBUTING.md › Translations explains how."), FAINT)):
+            lines = p.wrap(text, 9, "", X1 - X, 3)
+            if y + len(lines) * p.line_h(9) > py1 - 12:
+                break
+            p.text(X, y, "\n".join(lines), 9, fill=fill)
+            y += len(lines) * p.line_h(9) + 10
+        self.notices(p, w, h, self.message or _("The language of Honkai Studio's pages, buttons and messages. A "
+                                                "change shows at once, in every mode."))
 
     # ------------------------------------------------------------ Folders page
     def short(self, path: str, size: int, weight: str, width: float) -> str:
@@ -387,19 +466,15 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
         return self.fit("…\\" + parts[-1], size, weight, width)
 
     def layout_folders(self, p: Paint, w: float, h: float):
-        x0 = 128
-        p.text(x0 + 2, 34, "Settings", 30, "semi", fill="#2a1f66")
-        p.text(x0, 32, "Settings", 30, "semi")
-        band_w, band_h, by = 600, 36, 104
-        p.paste(ribbon_band(p.K(band_w), p.K(band_h), p.K(90)), x0 - 10, by)
         changed = sum(not same(f.get(self.shell), f.default()) for f in FOLDERS)
-        parts = ["Folders", f"{len(FOLDERS)} places", f"{changed} changed" if changed else "all default"]
-        p.text(x0 - 10 + band_w / 2, by + band_h / 2, "    ✦    ".join(parts), 11, "semi", anchor="center")
+        self.header(p, [_("Folders"), ngettext("{n} place", "{n} places", len(FOLDERS)).format(n=len(FOLDERS)),
+                        ngettext("{n} folder changed", "{n} folders changed", changed).format(n=changed) if changed
+                        else _("all default")])
 
         px0, py0, px1, py1 = 120, 160, w - 36, h - 140
         p.glass((px0, py0, px1, py1), 20, tint=PANEL_TINT)
         X, Y = px0 + 28, py0 + 22
-        p.text(X, Y, "WHERE THINGS ARE SAVED, AND THE GAME FOLDERS READ", 10, "semi", fill=GOLD_HEX)
+        self.label(p, X, Y, _("WHERE THINGS ARE SAVED, AND THE GAME FOLDERS READ"), px1 - px0 - 56)
         X1 = px1 - 28
         LW = min(380, (X1 - X) * 0.3)                  # title + what it is
         y = Y + 34
@@ -412,8 +487,8 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
                 p.rect((X, y - 8, X1, y - 7), (255, 255, 255, 22))
             self.folder_row(p, f, X, X1, y, LW, what_lines)
             y += rh
-        self.notices(p, w, h, self.message or "Every folder Honkai Studio saves into. Change… picks another one; "
-                                              "files already saved stay where they are.")
+        self.notices(p, w, h, self.message or _("Every folder Honkai Studio saves into. Change… picks another one; "
+                                                "files already saved stay where they are."))
 
     def folder_row(self, p: Paint, f, X: float, X1: float, y: float, LW: float, what_lines: int):
         """One folder: its name (and what it is, in what_lines lines), the folder, Change… / Open / Default.
@@ -431,24 +506,25 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
             p.text(X, y + 19, self.fit(f.title, 11, "semi", LW - 16), 11, "semi", anchor="w")
         box = (X + LW, y, bx - 14, y + 38)
         p.glass(box, 10, tint=(10, 8, 30, 110))
-        tag_w = 56 if default else 0
+        tag = self.fit(_("default"), 8, "", 90) if default else ""
+        tag_w = p.tw(tag, 8) + 24 if default else 0
         p.icon(box[0] + 18, y + 19, "folder", 11, GOLD_HEX)
         if folder:
             p.text(box[0] + 36, y + 19, self.short(folder, 10, "semi", box[2] - box[0] - 50 - tag_w), 10,
                    "semi", anchor="w")
         else:
-            p.text(box[0] + 36, y + 19, self.fit("Not found: Change… to pick it", 10, "", box[2] - box[0] - 50),
+            p.text(box[0] + 36, y + 19, self.fit(_("Not found: Change… to pick it"), 10, "", box[2] - box[0] - 50),
                    10, fill=FAINT, anchor="w")
         if default:
-            p.text(box[2] - 12, y + 19, "default", 8, fill=FAINT, anchor="e")
+            p.text(box[2] - 12, y + 19, tag, 8, fill=FAINT, anchor="e")
         b = bx
-        self.pill_button(p, (b, y + 2, b + BW[0], y + 36), "Change…", lambda f=f: self.pick_folder(f),
+        self.pill_button(p, (b, y + 2, b + BW[0], y + 36), _("Change…"), lambda f=f: self.pick_folder(f),
                          f"{f.key}:pick", size=9)
         b += BW[0] + gap
         if folder:
-            self.pill_button(p, (b, y + 2, b + BW[1], y + 36), "Open",
+            self.pill_button(p, (b, y + 2, b + BW[1], y + 36), _("Open"),
                              lambda d=folder, c=not f.reads: self.open_folder(d, c), f"{f.key}:open", size=9)
         b += BW[1] + gap
         if folder and not default:
-            self.pill_button(p, (b, y + 2, b + BW[2], y + 36), "Default", lambda f=f: self.set_folder(f, ""),
+            self.pill_button(p, (b, y + 2, b + BW[2], y + 36), _("Default"), lambda f=f: self.set_folder(f, ""),
                              f"{f.key}:default", size=9)

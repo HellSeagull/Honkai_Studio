@@ -26,6 +26,7 @@ import hashlib
 import os
 import queue
 import threading
+import time
 import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -35,7 +36,8 @@ from PIL import Image, ImageDraw, ImageGrab
 
 from studio import appearance as ap
 from studio.canvaspage import CanvasPage, ScrollDrag
-from studio.switcher import draw_switch
+from studio.i18n import N_, _, ngettext
+from studio.switcher import draw_switch, mode_name
 from studio.jobs import Job
 from studio.watch import watch
 from animestudio import gamelib
@@ -49,13 +51,18 @@ from videomaker import gamedata
 from videomaker.description import fold
 from videomaker.tgpage import PANEL_TINT
 
-PICS = [("Pictures", "*.png *.jpg *.jpeg *.webp *.bmp"), ("All files", "*.*")]
 GAME_NAMES = {"HI3": "Honkai Impact 3rd", "HSR": "Star Rail"}
 DETAIL_W = 430
 TILE_W, TILE_H, TILE_PIC, GAP = 124, 156, 116, 12
 FIELD_BG, FIELD_EDGE, FIELD_FOCUS = "#231d4e", "#4b4385", "#f6d77a"
-LABELS = {"name": "Name", "short": "Short name", "aliases": "Other names", "tags": "Hashtags",
-          "youtube": "YouTube tags"}
+LABELS = {"name": N_("Name"), "short": N_("Short name"), "aliases": N_("Other names"), "tags": N_("Hashtags"),
+          "youtube": N_("YouTube tags")}
+SAVED = {"name": N_("{name}: name saved."), "short": N_("{name}: short name saved."),
+         "tags": N_("{name}: hashtags saved.")}
+
+
+def pics_types():
+    return [(_("Pictures"), "*.png *.jpg *.jpeg *.webp *.bmp"), (_("All files"), "*.*")]
 DESC_GROUPS = {"character": "Characters", "boss": "Bosses", "king": "Bosses"}   # kinds known to descriptions.json
 SS = 3
 
@@ -146,10 +153,10 @@ class LibraryPage(CanvasPage, tk.Frame):
         try:
             self.lib = Library.load(game)
         except (OSError, ValueError) as e:
-            self.message = f"⚠ library.json can't be read ({e}); fix it and it is read again."
+            self.message = _("⚠ library.json can't be read ({error}); fix it and it is read again.").format(error=e)
             return self.redraw_later()
         self.sel = self.lib.get(*sel) if sel else None
-        self.message = "library.json changed: read again."
+        self.message = _("library.json changed: read again.")
         self.redraw_later()
 
     def changed(self, msg: str = ""):
@@ -157,7 +164,7 @@ class LibraryPage(CanvasPage, tk.Frame):
             self.lib.save()
             self.message = msg
         except OSError as e:
-            self.message = f"⚠ library.json could not be saved: {e}"
+            self.message = _("⚠ library.json could not be saved: {error}").format(error=e)
         self.redraw_later()
 
     def select(self, it: dict | None):
@@ -182,11 +189,11 @@ class LibraryPage(CanvasPage, tk.Frame):
         try:
             self.stg = Staging.load(self.game)
         except Exception as e:                  # a broken staging folder must not take the Library down
-            self.stg, self.message = None, f"⚠ The pictures from the game can't be read: {e}"
+            self.stg, self.message = None, _("⚠ The pictures from the game can't be read: {error}").format(error=e)
         self.gpic, self.gscroll, self._matches = None, 0, (None, [])
         self.thumbs = {k: v for k, v in self.thumbs.items() if k[0] != "stg"}
         self.sized = {k: v for k, v in self.sized.items() if k[0][0] != "stg"}
-        cats = [c for c, _, _ in self.stg.categories] if self.stg else []
+        cats = [c for c, _x, _y in self.stg.categories] if self.stg else []
         if self.gcat not in cats + ["match", "new"]:
             self.gcat = cats[0] if cats else ""
 
@@ -253,12 +260,12 @@ class LibraryPage(CanvasPage, tk.Frame):
                 im.load()
                 rel = self.lib.add_picture(it, style, im, pic.name)
         except (OSError, ValueError) as e:
-            self.message = f"⚠ {Path(pic.rel).name} can't be read ({e}): run Update from game again."
+            self.message = _("⚠ {name} can't be read ({error}): run Update from game again.").format(name=Path(pic.rel).name, error=e)
             return self.redraw_later()
         if it is not self.sel:
             self.select(it)
         self.pic, self.add_style = (style, rel), style
-        self.changed(msg or f"{pic.name} added to {it['name']} ({style}).")
+        self.changed(msg or _("{pic} added to {name} ({style}).").format(pic=pic.name, name=it["name"], style=style))
 
     def add_staging_to(self, pic):
         """Add to…: the grid lists the entries of the picture's kind; the one clicked gets it."""
@@ -269,7 +276,7 @@ class LibraryPage(CanvasPage, tk.Frame):
             self.picker = None
             self.slide(-1)
             self.add_staging(target, pic)
-        self.pick_for(f"Add {pic.name} to…", kind, done)
+        self.pick_for(_("Add {pic} to…").format(pic=pic.name), kind, done)
 
     def new_from_staging(self, pic):
         """New entry named after the picture (games.json says which field and kind); if an entry of that name is
@@ -280,7 +287,7 @@ class LibraryPage(CanvasPage, tk.Frame):
         same = next((it for it in self.lib.of_kind(kind) if norm(it.get("name", "")) == norm(name)
                      or norm(it.get("short", "")) == norm(name)), None)
         if same:
-            return self.add_staging(same, pic, msg=f"{same['name']} was already there: {pic.name} added to it.")
+            return self.add_staging(same, pic, msg=_("{name} was already there: {pic} added to it.").format(name=same["name"], pic=pic.name))
         it = self.lib.new_item(kind, name)
         other = [str(pic.meta.get(f) or "").strip() for f in self.stg.alias_fields(pic)]
         other = [o for o in dict.fromkeys(other) if o and norm(o) != norm(name)]
@@ -288,8 +295,8 @@ class LibraryPage(CanvasPage, tk.Frame):
             it["aliases"] = other
         self.kind = kind
         self.add_staging(it, pic, (self.lib.styles(kind) or ["default"])[0],
-                         msg=f"New {self.lib.one(kind).lower()} {name}: check its short name, other names, "
-                             "tags and type.")
+                         msg=_("New {kind} {name}: check its short name, other names, tags and type.").format(
+                             kind=self.lib.one(kind).lower(), name=name))
 
     # -- Update from game (a Job: the extraction runs in a thread, its news comes back here)
     def start_update(self):
@@ -299,15 +306,19 @@ class LibraryPage(CanvasPage, tk.Frame):
         kinds = gamelib.folder_kinds(game)           # Star Rail: no data cache (names come from its install)
         install = gamelib.folder(game, "game")
         cache = gamelib.folder(game, "cache") if "cache" in kinds else ""
-        missing = [w for w, f in ((f"{title} folder", install), ("its data cache", cache))
-                   if not f and (w != "its data cache" or "cache" in kinds)]
-        if missing:
+        no_game, no_cache = not install, "cache" in kinds and not cache
+        if no_game or no_cache:
             self.need_settings = True
-            self.message = f"⚠ {' and '.join(missing).capitalize()} not found: set {'them' if len(missing) > 1 else 'it'}" \
-                           f" in Settings › Folders."
+            if no_game and no_cache:
+                self.message = _("⚠ {title} folder and its data cache not found: set them in Settings › Folders.").format(
+                    title=title)
+            elif no_game:
+                self.message = _("⚠ {title} folder not found: set it in Settings › Folders.").format(title=title)
+            else:
+                self.message = _("⚠ Its data cache not found: set it in Settings › Folders.")
             return self.redraw_later()
         self.need_settings, self.message = False, ""
-        self.upd = {"status": "Starting…", "done": 0, "total": 0}
+        self.upd = {"status": N_("Starting…"), "done": 0, "total": 0, "stopping": False}
 
         def work(job):
             return gamelib.update_from_game(game, install, cache, status=job.status, progress=job.progress,
@@ -319,11 +330,21 @@ class LibraryPage(CanvasPage, tk.Frame):
     def cancel_update(self):
         if self.upd:
             self.upd["job"].cancel()
-            self.upd["status"] = "Stopping…"
+            self.upd["stopping"] = True
             self.redraw_later()
 
+    @staticmethod
+    def _when(st) -> str:
+        """When the library was updated, the month in the interface language (the abbreviation only in English)."""
+        if not st.updated:
+            return ""
+        from studio import i18n
+        t = time.localtime(st.updated)
+        month = i18n.month_name(t.tm_mon)
+        return f"{t.tm_mday:02d} {month[:3] if i18n.current() == 'en' else month} {t.tm_year} {t.tm_hour:02d}:{t.tm_min:02d}"
+
     def _upd_status(self, text):
-        if self.upd and self.upd["status"] != "Stopping…":
+        if self.upd and not self.upd["stopping"]:
             self.upd["status"] = text
             self.redraw_later()
 
@@ -336,19 +357,26 @@ class LibraryPage(CanvasPage, tk.Frame):
         self.upd = None
         self.load_staging()
         new = self.stg.new_count() if self.stg else 0
-        self.message = (f"Updated: {summary.get('game_files', 0)} pictures"
-                        + (f", {new} new" if self.stg and self.stg.has_prev else "") + ".")
+        n = summary.get("game_files", 0)
+        if self.stg and self.stg.has_prev:
+            self.message = ngettext("Updated: {n} picture, {new} new.", "Updated: {n} pictures, {new} new.", n).format(
+                n=n, new=new)
+        else:
+            self.message = ngettext("Updated: {n} picture.", "Updated: {n} pictures.", n).format(n=n)
         self.redraw_later()
 
     def _upd_error(self, e):
         self.upd = None
         self.load_staging()
         if isinstance(e, Cancelled):
-            self.message = "Update stopped." + ("" if self.stg and self.stg.ready else " Update from game again to get the pictures.")
+            if self.stg and self.stg.ready:
+                self.message = _("Update stopped.")
+            else:
+                self.message = _("Update stopped. Update from game again to get the pictures.")
         else:
             first = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
             self.need_settings = "Settings" in first or "not found" in first
-            self.message = f"⚠ Update failed: {first}"
+            self.message = _("⚠ Update failed: {error}").format(error=first)
         self.redraw_later()
 
     def open_settings(self):
@@ -475,6 +503,10 @@ class LibraryPage(CanvasPage, tk.Frame):
         apply(e.get(), final)
 
     # ------------------------------------------------------------ actions
+    @staticmethod
+    def saved_text(it, field) -> str:
+        return _(SAVED.get(field, N_("{name}: other names saved."))).format(name=it.get("name"))
+
     def set_field(self, it, field, final):
         def apply(text, done):
             text = text.strip()
@@ -482,7 +514,7 @@ class LibraryPage(CanvasPage, tk.Frame):
                 if done and (id(it), field) in self.dirty:     # typed live, saved when the field is left
                     self.dirty.discard((id(it), field))
                     self.describe(it, it.get("tags", "") if field == "tags" else None)
-                    self.changed(f"{it.get('name')}: {LABELS.get(field, field).lower()} saved.")
+                    self.changed(self.saved_text(it, field))
                 return
             if not done:
                 self.dirty.add((id(it), field))
@@ -496,7 +528,7 @@ class LibraryPage(CanvasPage, tk.Frame):
             if done:
                 self.dirty.discard((id(it), field))
                 self.describe(it, it.get("tags", "") if field == "tags" else None)
-                self.changed(f"{it.get('name')}: {LABELS.get(field, field).lower()} saved.")
+                self.changed(self.saved_text(it, field))
         return apply
 
     # -- a character / boss in one place: the Library entry, its descriptions.json entry (description names and
@@ -541,7 +573,7 @@ class LibraryPage(CanvasPage, tk.Frame):
             if changed:
                 yd.save(data)
         except Exception as err:
-            self.message = f"⚠ descriptions.json could not be saved: {err}"
+            self.message = _("⚠ descriptions.json could not be saved: {error}").format(error=err)
 
     def yt_tags(self, it) -> str:
         """Its YouTube tags as the descriptions will use them (shared + yours), "" if none are set."""
@@ -562,9 +594,9 @@ class LibraryPage(CanvasPage, tk.Frame):
                 return
             try:
                 gamedata.set_youtube_tags(self.game, key, text)
-                self.message = f"{it.get('name')}: YouTube tags saved (yours, in user_settings.json)."
+                self.message = _("{name}: YouTube tags saved (yours, in user_settings.json).").format(name=it.get("name"))
             except Exception as err:
-                self.message = f"⚠ YouTube tags could not be saved: {err}"
+                self.message = _("⚠ YouTube tags could not be saved: {error}").format(error=err)
             self.redraw_later()
         return apply
 
@@ -574,7 +606,7 @@ class LibraryPage(CanvasPage, tk.Frame):
             if names == list(it.get("aliases") or []):
                 if done and (id(it), "aliases") in self.dirty:
                     self.dirty.discard((id(it), "aliases"))
-                    self.changed(f"{it.get('name')}: other names saved.")
+                    self.changed(self.saved_text(it, "aliases"))
                 return
             if not done:
                 self.dirty.add((id(it), "aliases"))
@@ -583,7 +615,7 @@ class LibraryPage(CanvasPage, tk.Frame):
             else:
                 it.pop("aliases", None)
             if done:
-                self.changed(f"{it.get('name')}: other names saved.")
+                self.changed(self.saved_text(it, "aliases"))
         return apply
 
     def set_search(self, text, final):
@@ -596,17 +628,21 @@ class LibraryPage(CanvasPage, tk.Frame):
             it.pop("type")
         else:
             it["type"] = t
-        self.changed(f"{it['name']}: type {it.get('type') or 'cleared'}.")
+        if it.get("type"):
+            self.changed(_("{name}: type {type}.").format(name=it["name"], type=it["type"]))
+        else:
+            self.changed(_("{name}: type cleared.").format(name=it["name"]))
 
     def new_entry(self):
         it = self.fresh = self.lib.new_item(self.kind, "New")
         self.select(it)
         self.search = ""
         if self.group(it):
-            self.changed(f"New {self.lib.one(self.kind).lower()}: its name, short name, other names, hashtags and "
-                         "YouTube tags on the right, then Add picture… or Ctrl+V (or From game › Add to).")
+            self.changed(_("New {kind}: its name, short name, other names, hashtags and YouTube tags on the right, "
+                           "then Add picture… or Ctrl+V (or From game › Add to).").format(
+                               kind=self.lib.one(self.kind).lower()))
         else:
-            self.changed("New entry: name it, then Add picture… or paste one (Ctrl+V).")
+            self.changed(_("New entry: name it, then Add picture… or paste one (Ctrl+V)."))
 
     def pick_for(self, title, kind, on_pick, allow_none=False, exclude=None):
         self.picker = {"title": title, "kind": kind, "on_pick": on_pick, "none": allow_none, "exclude": exclude,
@@ -630,8 +666,8 @@ class LibraryPage(CanvasPage, tk.Frame):
             self.lib.merge(it, target)
             self.picker = None
             self.select(target)
-            self.changed(f"{it['name']} merged into {target['name']}.")
-        self.pick_for(f"Merge {it['name']} into…", it["kind"], done, exclude=it)
+            self.changed(_("{name} merged into {target}.").format(name=it["name"], target=target["name"]))
+        self.pick_for(_("Merge {name} into…").format(name=it["name"]), it["kind"], done, exclude=it)
 
     def set_default(self, it, kind):
         def done(target):
@@ -640,34 +676,38 @@ class LibraryPage(CanvasPage, tk.Frame):
             else:
                 it[kind] = target["id"]
             self.picker = None
-            self.changed(f"{it['name']}: {self.lib.one(kind).lower()} "
-                         f"{target['name'] if target else 'cleared'}.")
-        self.pick_for(f"Default {self.lib.one(kind).lower()} of {it['name']}", kind, done, allow_none=True)
+            if target:
+                self.changed(_("{name}: {kind} {target}.").format(name=it["name"], kind=self.lib.one(kind).lower(),
+                                                                  target=target["name"]))
+            else:
+                self.changed(_("{name}: {kind} cleared.").format(name=it["name"], kind=self.lib.one(kind).lower()))
+        self.pick_for(_("Default {kind} of {name}").format(kind=self.lib.one(kind).lower(), name=it["name"]), kind, done,
+                      allow_none=True)
 
     def make_default(self, it, style, rel):
         self.lib.make_default(it, style, rel)
-        self.changed(f"{it['name']}: this picture is now the first for {style}.")
+        self.changed(_("{name}: this picture is now the first for {style}.").format(name=it["name"], style=style))
 
     def own_entry(self, it, style, rel):
         new = self.lib.split(it, style, rel)
         self.select(new)
-        self.changed(f"New entry {new['name']} with that picture: rename it, or Merge into… another.")
+        self.changed(_("New entry {name} with that picture: rename it, or Merge into… another.").format(name=new["name"]))
 
     def recycle_picture(self, it, style, rel):
         if self.lib.recycle_picture(it, style, rel):
             self.select(it)
-            self.changed(f"Picture sent to the Recycle Bin ({Path(rel).name}).")
+            self.changed(_("Picture sent to the Recycle Bin ({name}).").format(name=Path(rel).name))
         else:
-            self.message = f"⚠ {Path(rel).name} couldn't go to the Recycle Bin (is it open somewhere?)."
+            self.message = _("⚠ {name} couldn't go to the Recycle Bin (is it open somewhere?).").format(name=Path(rel).name)
             self.redraw_later()
 
     def recycle_entry(self, it):
         name = it["name"]
         if self.lib.recycle_item(it):
             self.select(None)
-            self.changed(f"{name} removed; its pictures are in the Recycle Bin.")
+            self.changed(_("{name} removed; its pictures are in the Recycle Bin.").format(name=name))
         else:
-            self.message = f"⚠ Some pictures of {name} couldn't go to the Recycle Bin."
+            self.message = _("⚠ Some pictures of {name} couldn't go to the Recycle Bin.").format(name=name)
             self.changed(self.message)
 
     def cycle_style(self, d):
@@ -679,8 +719,8 @@ class LibraryPage(CanvasPage, tk.Frame):
     def add_files(self):
         if not self.sel:
             return
-        files = filedialog.askopenfilenames(parent=self, title=f"Pictures for {self.sel['name']} ({self.add_style})",
-                                            filetypes=PICS)
+        files = filedialog.askopenfilenames(parent=self, title=_("Pictures for {name} ({style})").format(name=self.sel["name"], style=self.add_style),
+                                            filetypes=pics_types())
         added = 0
         for f in files:
             try:
@@ -691,13 +731,14 @@ class LibraryPage(CanvasPage, tk.Frame):
             rel = self.lib.add_picture(self.sel, self.add_style, im, Path(f).stem)
             self.pic, added = (self.add_style, rel), added + 1
         if added:
-            self.changed(f"{added} picture{'s' * (added > 1)} added to {self.sel['name']} ({self.add_style}).")
+            self.changed(ngettext("{n} picture added to {name} ({style}).", "{n} pictures added to {name} ({style}).", added).format(
+                n=added, name=self.sel["name"], style=self.add_style))
 
     def paste(self):
         if self.focus_get().__class__ is tk.Entry:
             return
         if not self.sel:
-            self.message = "Choose an entry first (or + New), then paste its picture."
+            self.message = _("Choose an entry first (or + New), then paste its picture.")
             return self.redraw_later()
         try:
             got = ImageGrab.grabclipboard()
@@ -709,11 +750,11 @@ class LibraryPage(CanvasPage, tk.Frame):
             got = Image.open(f) if f else None
             name = Path(f).stem if f else name
         if got is None:
-            self.message = "⚠ No picture in the clipboard (copy one: right-click → Copy image)."
+            self.message = _("⚠ No picture in the clipboard (copy one: right-click → Copy image).")
             return self.redraw_later()
         rel = self.lib.add_picture(self.sel, self.add_style, got, name)
         self.pic = (self.add_style, rel)
-        self.changed(f"Pasted into {self.sel['name']} ({self.add_style}).")
+        self.changed(_("Pasted into {name} ({style}).").format(name=self.sel["name"], style=self.add_style))
 
     # ------------------------------------------------------------ events
     def hit(self, e):
@@ -724,7 +765,7 @@ class LibraryPage(CanvasPage, tk.Frame):
         return None, None
 
     def on_click(self, e):
-        fn, _ = self.hit(e)
+        fn, _x = self.hit(e)
         self.cv.focus_set()
         if fn:
             fn()
@@ -800,7 +841,8 @@ class LibraryPage(CanvasPage, tk.Frame):
         if icon:
             p.icon(box[0] + 18, (box[1] + box[3]) / 2, icon, 10, "#1c1a12" if main else WHITE)
             cx += 9
-        p.text(cx, (box[1] + box[3]) / 2, label, size, "semi", fill="#1c1a12" if main else WHITE, anchor="center")
+        p.text(cx, (box[1] + box[3]) / 2, self.fit(label, size, "semi", box[2] - box[0] - 12 - (18 if icon else 0)), size,
+               "semi", fill="#1c1a12" if main else WHITE, anchor="center")
         self.hits.append((box, fn, key))
 
     def bw(self, p, label, size=9, icon=False) -> float:
@@ -809,10 +851,11 @@ class LibraryPage(CanvasPage, tk.Frame):
     def layout(self, p: Paint, w: float, h: float):
         draw_switch(self, p, "library")
         x0 = 128
-        p.text(x0 + 2, 34, "Library", 30, "semi", fill="#2a1f66")
-        p.text(x0, 32, "Library", 30, "semi")
-        vx = x0 + p.tw("Library", 30, "semi") + 28                       # Entries | From game
-        for v, label in (("entries", "Entries"), ("game", "From game")):
+        title = mode_name("library")
+        p.text(x0 + 2, 34, title, 30, "semi", fill="#2a1f66")
+        p.text(x0, 32, title, 30, "semi")
+        vx = x0 + p.tw(title, 30, "semi") + 28                       # Entries | From game
+        for v, label in (("entries", _("Entries")), ("game", _("From game"))):
             bw = p.tw(label, 10, "semi") + 36
             box = (vx, 34, vx + bw, 68)
             on = v == self.view
@@ -834,20 +877,23 @@ class LibraryPage(CanvasPage, tk.Frame):
                 self.hits.append((box, lambda g=g: self.open_game(g), f"g:{g}"))
             gx = box[0] - 8
         if not self.lib:
-            p.text(x0, 120, "No library yet: run Template_Generator\\library\\extract.py, or add a game folder with a "
-                            "library.json under Template_Generator\\games.", 11, fill=DIM, width=w - x0 - 60)
+            p.text(x0, 120, _("No library yet: run Template_Generator\\library\\extract.py, or add a game folder with a "
+                              "library.json under Template_Generator\\games."), 11, fill=DIM, width=w - x0 - 60, lines=3)
             return
         n_pics = sum(len(v) for it in self.lib.items for v in it.get("pictures", {}).values())
         band_w, band_h, by = 600, 36, 104
         p.paste(ribbon_band(p.K(band_w), p.K(band_h), p.K(90)), x0 - 10, by)
-        parts = [GAME_NAMES.get(self.game, self.game), f"{len(self.lib.items)} entries", f"{n_pics} pictures"]
+        parts = [GAME_NAMES.get(self.game, self.game),
+                 ngettext("{n} entry", "{n} entries", len(self.lib.items)).format(n=len(self.lib.items)),
+                 ngettext("{n} picture", "{n} pictures", n_pics).format(n=n_pics)]
         if self.view == "game":
-            parts = [GAME_NAMES.get(self.game, self.game), "From game"]
+            parts = [GAME_NAMES.get(self.game, self.game), _("From game")]
             if self.stg and self.stg.ready:
-                parts.append(f"{len(self.stg.pics)} pictures")
+                parts.append(ngettext("{n} picture", "{n} pictures", len(self.stg.pics)).format(n=len(self.stg.pics)))
                 if self.stg.has_prev:
-                    parts.append(f"{self.stg.new_count()} new")
-        p.text(x0 - 10 + band_w / 2, by + band_h / 2, "    ✦    ".join(parts), 11, "semi", anchor="center")
+                    parts.append(_("{n} new").format(n=self.stg.new_count()))
+        p.text(x0 - 10 + band_w / 2, by + band_h / 2, self.fit("    ✦    ".join(parts), 11, "semi", band_w - 30), 11,
+               "semi", anchor="center")
         if self.message:
             mx = x0 - 10 + band_w + 24
             p.text(mx, by + band_h / 2, self.message, 9, fill="#ff9f9f" if self.message.startswith("⚠") else DIM,
@@ -873,8 +919,8 @@ class LibraryPage(CanvasPage, tk.Frame):
         pk = self.picker
         if pk:
             p.text(X, y + 15, pk["title"], 13, "semi", anchor="w", width=X1 - X - 140, lines=1)
-            cw = self.bw(p, "Cancel")
-            self.button(p, (X1 - cw, y, X1, y + 30), "Cancel", self.escape, "pk-cancel")
+            cw = self.bw(p, _("Cancel"))
+            self.button(p, (X1 - cw, y, X1, y + 30), _("Cancel"), self.escape, "pk-cancel")
             kind = pk["kind"]
         else:
             kind = self.kind
@@ -891,8 +937,8 @@ class LibraryPage(CanvasPage, tk.Frame):
                 if not on:
                     self.hits.append((tb, lambda k=k: self.show_kind(k), f"k:{k}"))
                 tx += tw + 6
-            nw = self.bw(p, "New", icon=True)
-            self.button(p, (X1 - nw, y, X1, y + 30), "New", self.new_entry, "new", icon="add")
+            nw = self.bw(p, _("New"), icon=True)
+            self.button(p, (X1 - nw, y, X1, y + 30), _("New"), self.new_entry, "new", icon="add")
             sx1 = X1 - nw - 10
             self.entry("search", (sx1 - 200, y, sx1, y + 30), self.search, self.set_search)
             p.icon(sx1 - 214, y + 15, "\ue721", 11, DIM)                       # magnifier
@@ -909,7 +955,8 @@ class LibraryPage(CanvasPage, tk.Frame):
         else:
             self.scroll = scroll
         if not tiles:
-            p.text(X, y + 4, "Nothing here." + ("  + New adds an entry." if not pk else ""), 10, fill=FAINT)
+            p.text(X, y + 4, self.fit(_("Nothing here.") if pk else _("Nothing here.  + New adds an entry."), 10, "", X1 - X),
+                   10, fill=FAINT)
         gx0 = X + (X1 - X - (cols * (TILE_W + GAP) - GAP)) / 2
         for i, it in enumerate(tiles[scroll * cols:(scroll + rows_vis) * cols]):
             r, c = divmod(i, cols)
@@ -935,7 +982,7 @@ class LibraryPage(CanvasPage, tk.Frame):
             p.outline((tx, ty, tx + TILE_W, ty + TILE_H), 12, GOLD + (255,), 2)
         if it is None:
             p.icon(tx + TILE_W / 2, ty + TILE_PIC / 2 + 4, "close", 22, FAINT)
-            p.text(tx + TILE_W / 2, ty + TILE_H - 22, "None", 9, "semi", fill=DIM, anchor="center")
+            p.text(tx + TILE_W / 2, ty + TILE_H - 22, _("None"), 9, "semi", fill=DIM, anchor="center")
             self.hits.append(((tx, ty, tx + TILE_W, ty + TILE_H), lambda: pk["on_pick"](None), key))
             return
         rel = Library.first_picture(it)
@@ -946,7 +993,7 @@ class LibraryPage(CanvasPage, tk.Frame):
             elif im is None and (self.game, rel, 256) not in self.thumbs:
                 p.text(tx + TILE_W / 2, ty + TILE_PIC / 2, "…", 12, fill=FAINT, anchor="center")
         else:
-            p.text(tx + TILE_W / 2, ty + TILE_PIC / 2, "no picture", 8, fill=FAINT, anchor="center")
+            p.text(tx + TILE_W / 2, ty + TILE_PIC / 2, self.fit(_("no picture"), 8, "", TILE_W - 12), 8, fill=FAINT, anchor="center")
         p.text(tx + TILE_W / 2, ty + TILE_PIC + 18, self.fit(it.get("short") or it["name"], 9, "semi", TILE_W - 12),
                9, "semi", anchor="center")
         if it.get("name") and it.get("name") != it.get("short"):
@@ -970,22 +1017,22 @@ class LibraryPage(CanvasPage, tk.Frame):
         it = self.sel
         if it is None or it not in self.lib.items:
             if self.view == "game":
-                p.text(X, py0 + 24, "No entry chosen.", 11, "semi")
-                p.text(X, py0 + 52, "Choose one in Entries: back here, the ★ tab lists the game's pictures that fit "
-                                    "it, and Add to puts the one you click into it. New entry makes an entry from "
-                                    "the picture itself.", 9, fill=DIM, width=X1 - X, lines=6)
+                p.text(X, py0 + 24, _("No entry chosen."), 11, "semi", width=X1 - X, lines=1)
+                p.text(X, py0 + 52, _("Choose one in Entries: back here, the ★ tab lists the game's pictures that fit "
+                                      "it, and Add to puts the one you click into it. New entry makes an entry from "
+                                      "the picture itself."), 9, fill=DIM, width=X1 - X, lines=8)
                 return
-            p.text(X, py0 + 24, "Choose an entry on the left.", 11, "semi")
-            p.text(X, py0 + 52, "Here you name it, set its type and default gear, sort its pictures, merge two "
-                                "spellings of one character (Merge into…) and add pictures (Add picture… or "
-                                "Ctrl+V).", 9, fill=DIM, width=X1 - X, lines=5)
+            p.text(X, py0 + 24, _("Choose an entry on the left."), 11, "semi", width=X1 - X, lines=1)
+            p.text(X, py0 + 52, _("Here you name it, set its type and default gear, sort its pictures, merge two "
+                                  "spellings of one character (Merge into…) and add pictures (Add picture… or "
+                                  "Ctrl+V)."), 9, fill=DIM, width=X1 - X, lines=7)
             return
         kinfo = self.lib.kinds.get(it["kind"], {})
         ident = (self.game, it["kind"], it["id"], id(it))
         # bottom up: actions, pictures, links/type, fields; the preview gets the rest
         y = py1 - 20 - 32
-        acts = [("Add picture…", self.add_files, "add", True), ("Merge into…", lambda: self.merge(it), "merge", False),
-                ("Recycle", lambda: self.recycle_entry(it), "recycle", False)]
+        acts = [(_("Add picture…"), self.add_files, "add", True), (_("Merge into…"), lambda: self.merge(it), "merge", False),
+                (_("Recycle"), lambda: self.recycle_entry(it), "recycle", False)]
         ax = X
         for label, fn, key, main in acts:
             bw = self.bw(p, label)
@@ -993,8 +1040,9 @@ class LibraryPage(CanvasPage, tk.Frame):
             ax += bw + 8
         y -= 34
         # the style new pictures go to
-        p.text(X, y + 13, "Add / paste as", 8, fill=FAINT, anchor="w")
-        cx = X + p.tw("Add / paste as", 8) + 10
+        paste_as = _("Add / paste as")
+        p.text(X, y + 13, paste_as, 8, fill=FAINT, anchor="w")
+        cx = X + p.tw(paste_as, 8) + 10
         sb = (cx, y, cx + 170, y + 26)
         p.pill(sb, (255, 255, 255, 30))
         p.text((sb[0] + sb[2]) / 2, y + 13, self.fit(self.add_style, 9, "semi", 120), 9, "semi", anchor="center")
@@ -1031,16 +1079,16 @@ class LibraryPage(CanvasPage, tk.Frame):
             p.text(X1, yy + prev_h - 2, self.fit(f"{self.pic[0]} · {Path(self.pic[1]).name}", 8, "", X1 - X), 8,
                    fill=FAINT, anchor="se")
         elif prev_h > 60:
-            p.text((X + X1) / 2, yy + prev_h / 2, "No picture yet: Add picture… or Ctrl+V", 9, fill=FAINT,
+            p.text((X + X1) / 2, yy + prev_h / 2, self.fit(_("No picture yet: Add picture… or Ctrl+V"), 9, "", X1 - X), 9, fill=FAINT,
                    anchor="center")
         y = y_fields
         for field, value, apply in fields:
-            label = LABELS[field] if self.group(it) or field != "tags" else "Tags"
+            label = _(LABELS[field]) if self.group(it) or field != "tags" else _("Tags")
             p.text(X, y + 15, self.fit(label, 9, "", 96), 9, fill=DIM, anchor="w")
             self.entry(f"f:{field}", (X + 100, y + 1, X1, y + 29), value, apply, ident)
             y += 36
         if kinfo.get("typed") and self.lib.types:
-            p.text(X, y + 13, "Type", 9, fill=DIM, anchor="w")
+            p.text(X, y + 13, self.fit(_("Type"), 9, "", 96), 9, fill=DIM, anchor="w")
             tx = X + 100
             tw = (X1 - tx - 4 * (len(self.lib.types) - 1)) / len(self.lib.types)
             for t in self.lib.types:
@@ -1067,14 +1115,14 @@ class LibraryPage(CanvasPage, tk.Frame):
                     p.icon(b[0] + 24, y + 20, "add", 10, DIM)
                 label = self.lib.one(kind)
                 p.text(b[0] + 46, y + 12, label.upper(), 7, "semi", fill=GOLD_HEX, anchor="w")
-                p.text(b[0] + 46, y + 28, self.fit(other["name"] if other else "none", 9, "semi", b[2] - b[0] - 56),
+                p.text(b[0] + 46, y + 28, self.fit(other["name"] if other else _("none"), 9, "semi", b[2] - b[0] - 56),
                        9, "semi", fill=WHITE if other else FAINT, anchor="w")
                 self.hits.append((b, lambda kind=kind: self.set_default(it, kind), f"df:{kind}"))
                 dx = b[2] + 10
             y += 46
         # pictures
         y = y_pics
-        p.text(X, y, "PICTURES", 9, "semi", fill=GOLD_HEX)
+        p.text(X, y, self.fit(_("PICTURES"), 9, "semi", X1 - X), 9, "semi", fill=GOLD_HEX)
         y += 22
         for style, lst in rows:
             if style:
@@ -1100,14 +1148,19 @@ class LibraryPage(CanvasPage, tk.Frame):
             ax = X
             acts = []
             if pics.get(st) and pics[st][0] != rel:
-                acts.append(("Make default", lambda: self.make_default(it, st, rel), "mk"))
+                acts.append((_("Make default"), lambda: self.make_default(it, st, rel), "mk"))
             if sum(len(v) for v in pics.values()) > 1:
-                acts.append(("Own entry", lambda: self.own_entry(it, st, rel), "own"))
-            acts.append(("Recycle picture", lambda: self.recycle_picture(it, st, rel), "rp"))
+                acts.append((_("Own entry"), lambda: self.own_entry(it, st, rel), "own"))
+            acts.append((_("Recycle picture"), lambda: self.recycle_picture(it, st, rel), "rp"))
             for label, fn, key in acts:
                 bw = self.bw(p, label, 8)
                 self.button(p, (ax, y + 4, ax + bw, y + 30), label, fn, f"pa:{key}", size=8)
                 ax += bw + 6
+
+    @staticmethod
+    def cat_text(label: str) -> str:
+        """A category / sub-folder name from the game's data; only the app's own "Unsorted" is translated."""
+        return _("Unsorted") if label == "Unsorted" else label
 
     def _small_bg(self, px, hot):
         k = ("s", px, hot)
@@ -1128,10 +1181,10 @@ class LibraryPage(CanvasPage, tk.Frame):
         st = self.stg
         self.stg_visible = set()
         if st is None:
-            p.text(X, y, f"Pictures from the game: not supported for {GAME_NAMES.get(self.game, self.game)} yet.",
-                   12, "semi", width=X1 - X, lines=2)
-            p.text(X, y + 48, "Only the games listed in animestudio/games.json (with a \"staging\" part) can be read "
-                              "for now.", 9, fill=DIM, width=X1 - X, lines=3)
+            p.text(X, y, _("Pictures from the game: not supported for {game} yet.").format(
+                game=GAME_NAMES.get(self.game, self.game)), 12, "semi", width=X1 - X, lines=2)
+            p.text(X, y + 48, _("Only the games listed in animestudio/games.json (with a \"staging\" part) can be read "
+                                "for now."), 9, fill=DIM, width=X1 - X, lines=3)
             return
         if not st.ready:
             return self.layout_game_empty(p, X, y, X1)
@@ -1145,10 +1198,10 @@ class LibraryPage(CanvasPage, tk.Frame):
         tabs += st.categories
         n_new = st.new_count()
         if st.has_prev:
-            tabs.append(("new", "New", n_new))
+            tabs.append(("new", _("New"), n_new))
         tx = X
         for cat, label, n in tabs:
-            text = f"{label}  {n}"
+            text = f"{self.cat_text(label)}  {n}"
             tw = min(p.tw(text, 10, "semi") + 28, X1 - X)
             if tx + tw > X1 and tx > X:
                 tx, y = X, y + 36
@@ -1178,8 +1231,8 @@ class LibraryPage(CanvasPage, tk.Frame):
         self.max_scroll = max(0, rows - rows_vis)
         self.gscroll = min(self.gscroll, self.max_scroll)
         if not pics:
-            p.text(X, y + 4, "Nothing matches the search." if self.gsearch.strip() else "Nothing here.", 10,
-                   fill=FAINT)
+            p.text(X, y + 4, self.fit(_("Nothing matches the search.") if self.gsearch.strip() else _("Nothing here."), 10, "",
+                                      X1 - X), 10, fill=FAINT)
         shown = pics[self.gscroll * cols:(self.gscroll + rows_vis) * cols]
         self.stg_visible = {pic.rel for pic in shown}
         gx0 = X + (X1 - X - (cols * (TILE_W + GAP) - GAP)) / 2
@@ -1199,20 +1252,20 @@ class LibraryPage(CanvasPage, tk.Frame):
         """No staging library yet: what Update from game does, the folders it reads, the button."""
         st = self.stg
         title = st.info.get("title", self.game)
-        p.text(X, y, "Pictures from the game", 14, "semi")
+        p.text(X, y, self.fit(_("Pictures from the game"), 14, "semi", X1 - X), 14, "semi")
         y += 34
         sorts = ", ".join(st.label(c).lower() for c in st.cats if c != "_unsorted")
-        p.text(X, y, f"Update from game reads {title}'s own files (with AnimeStudio, downloaded once), names "
-                     f"pictures from the game's data and sorts them: {sorts}. It takes a few minutes (longer the "
-                     "first time). Nothing goes into your library until you add a picture to an entry.",
-               10, fill=DIM, width=X1 - X, lines=5)
-        y += 5 * 20 + 6
+        p.text(X, y, _("Update from game reads {title}'s own files (with AnimeStudio, downloaded once), names "
+                       "pictures from the game's data and sorts them: {sorts}. It takes a few minutes (longer the "
+                       "first time). Nothing goes into your library until you add a picture to an entry.").format(
+                           title=title, sorts=sorts), 10, fill=DIM, width=X1 - X, lines=7)
+        y += 7 * 20 + 6
         missing = False
         try:
             kinds = gamelib.folder_kinds(self.game)
         except Exception:
             kinds = ["game"]
-        for kind, label in (("game", f"{title} folder"), ("cache", "Data cache")):
+        for kind, label in (("game", _("{title} folder").format(title=title)), ("cache", _("Data cache"))):
             if kind not in kinds:
                 continue
             try:
@@ -1222,19 +1275,19 @@ class LibraryPage(CanvasPage, tk.Frame):
             missing = missing or not path
             lw = p.tw(label, 9, "semi") + 12
             p.text(X, y, label, 9, "semi", fill=GOLD_HEX)
-            p.text(X + lw, y, self.fit(path, 9, "", X1 - X - lw) if path else "not found: set it in Settings › Folders",
+            p.text(X + lw, y, self.fit(path if path else _("not found: set it in Settings › Folders"), 9, "", X1 - X - lw),
                    9, fill=DIM if path else "#ff9f9f")
             y += 22
         y += 14
         if self.upd:
             self.update_row(p, X, y, X1)
             return
-        label = "Update from game"
+        label = _("Update from game")
         bw = self.bw(p, label, 10, icon=True)
         self.button(p, (X, y, X + bw, y + 36), label, self.start_update, "upd", main=True, size=10, icon="refresh")
         if missing or self.need_settings:
-            sw = self.bw(p, "Settings › Folders")
-            self.button(p, (X + bw + 10, y + 2, X + bw + 10 + sw, y + 34), "Settings › Folders", self.open_settings,
+            sw = self.bw(p, _("Settings › Folders"))
+            self.button(p, (X + bw + 10, y + 2, X + bw + 10 + sw, y + 34), _("Settings › Folders"), self.open_settings,
                         "settings")
 
     def update_row(self, p, x0, y, x1):
@@ -1242,27 +1295,34 @@ class LibraryPage(CanvasPage, tk.Frame):
         pictures were last updated and the Update button."""
         u = self.upd
         if u:
-            label = "Cancel" if u["status"] != "Stopping…" else "Stopping…"
+            label = _("Cancel") if not u["stopping"] else _("Stopping…")
             bw = self.bw(p, label)
             self.button(p, (x1 - bw, y, x1, y + 30), label, self.cancel_update, "upd-cancel")
             tx1 = x1 - bw - 12
             done, total = u["done"], u["total"]
             pct = f"{done * 100 // total} %  " if total else ""
-            p.text(x0, y + 10, self.fit(pct + u["status"], 9, "semi", tx1 - x0), 9, "semi", anchor="w")
+            p.text(x0, y + 10, self.fit(pct + (_("Stopping…") if u["stopping"] else gamelib.tr_status(_(u["status"]), _)), 9, "semi", tx1 - x0), 9, "semi", anchor="w")
             p.rect((x0, y + 23, tx1, y + 27), (255, 255, 255, 30))
             if total:
                 p.rect((x0, y + 23, x0 + (tx1 - x0) * min(1.0, done / total), y + 27), YELLOW + (255,))
             return
         if self.need_settings:
-            sw = self.bw(p, "Settings › Folders")
-            self.button(p, (x1 - sw, y, x1, y + 30), "Settings › Folders", self.open_settings, "settings")
+            sw = self.bw(p, _("Settings › Folders"))
+            self.button(p, (x1 - sw, y, x1, y + 30), _("Settings › Folders"), self.open_settings, "settings")
             x1 -= sw + 8
-        bw = self.bw(p, "Update", icon=True)
-        self.button(p, (x1 - bw, y, x1, y + 30), "Update", self.start_update, "upd", icon="refresh")
+        bw = self.bw(p, _("Update"), icon=True)
+        self.button(p, (x1 - bw, y, x1, y + 30), _("Update"), self.start_update, "upd", icon="refresh")
         st = self.stg
-        info = f"Updated {st.when()}  ·  {len(st.pics)} pictures" if st and st.updated else ""
-        if st and st.has_prev:
-            info += f"  ·  {st.new_count()} new since the update before"
+        info = ""
+        if st and st.updated:
+            n = len(st.pics)
+            if st.has_prev:
+                info = ngettext("Updated {when}  ·  {n} picture  ·  {new} new since the update before",
+                                "Updated {when}  ·  {n} pictures  ·  {new} new since the update before", n).format(
+                                    when=self._when(st), n=n, new=st.new_count())
+            else:
+                info = ngettext("Updated {when}  ·  {n} picture", "Updated {when}  ·  {n} pictures", n).format(
+                    when=self._when(st), n=n)
         p.text(x0, y + 15, self.fit(info, 8, "", x1 - bw - 12 - x0), 8, fill=FAINT, anchor="w")
 
     def stile(self, p, tx, ty, pic):
@@ -1281,16 +1341,17 @@ class LibraryPage(CanvasPage, tk.Frame):
         elif im is None:
             p.text(tx + TILE_W / 2, ty + TILE_PIC / 2, "…", 12, fill=FAINT, anchor="center")
         else:
-            p.text(tx + TILE_W / 2, ty + TILE_PIC / 2, "can't read", 8, fill=FAINT, anchor="center")
+            p.text(tx + TILE_W / 2, ty + TILE_PIC / 2, self.fit(_("can't read"), 8, "", TILE_W - 12), 8, fill=FAINT, anchor="center")
         p.text(tx + TILE_W / 2, ty + TILE_PIC + 18, self.fit(pic.name, 9, "semi", TILE_W - 12), 9, "semi",
                anchor="center")
         if pic.sub:
             p.text(tx + TILE_W / 2, ty + TILE_PIC + 32, self.fit(pic.sub, 7, "", TILE_W - 12), 7, fill=FAINT,
                    anchor="center")
         if pic.new:
-            bw = p.tw("NEW", 7, "semi") + 12
+            badge = _("NEW")
+            bw = p.tw(badge, 7, "semi") + 12
             p.pill((tx + 6, ty + 6, tx + 6 + bw, ty + 22), YELLOW + (255,))
-            p.text(tx + 6 + bw / 2, ty + 14, "NEW", 7, "semi", fill="#1c1a12", anchor="center")
+            p.text(tx + 6 + bw / 2, ty + 14, badge, 7, "semi", fill="#1c1a12", anchor="center")
         self.hits.append(((tx, ty, tx + TILE_W, ty + TILE_H), lambda pic=pic: self.choose_gpic(pic), key))
 
     def action_bar(self, p, box, pic):
@@ -1304,10 +1365,10 @@ class LibraryPage(CanvasPage, tk.Frame):
             p.composite(im, p.K(x0 + 14 + (y1 - y0 - 10) / 2) - im.width // 2, p.K(cy) - im.height // 2)
         bx = x1 - 14
         it = self.sel if self.sel in self.lib.items else None
-        acts = [("New entry", lambda: self.new_from_staging(pic), "ga:new", False),
-                ("Add to…", lambda: self.add_staging_to(pic), "ga:to", it is None)]
+        acts = [(_("New entry"), lambda: self.new_from_staging(pic), "ga:new", False),
+                (_("Add to…"), lambda: self.add_staging_to(pic), "ga:to", it is None)]
         if it:
-            acts.append((f"Add to {self.fit(it.get('short') or it['name'], 9, 'semi', 110)}",
+            acts.append((_("Add to {name}").format(name=self.fit(it.get("short") or it["name"], 9, "semi", 110)),
                          lambda: self.add_staging(it, pic, self.add_style), "ga:add", True))
         for label, fn, key, main in acts:
             bw = self.bw(p, label)
@@ -1316,7 +1377,7 @@ class LibraryPage(CanvasPage, tk.Frame):
         if it:                                   # the style it goes to (same choice as Add / paste as)
             sb = (bx - 150, cy - 13, bx, cy + 13)
             p.pill(sb, (255, 255, 255, 30))
-            p.text((sb[0] + sb[2]) / 2, cy, self.fit(f"as {self.add_style}", 8, "semi", 104), 8, "semi",
+            p.text((sb[0] + sb[2]) / 2, cy, self.fit(_("as {style}").format(style=self.add_style), 8, "semi", 104), 8, "semi",
                    anchor="center")
             for d, ic, ax in ((-1, "left", sb[0] + 12), (1, "right", sb[2] - 12)):
                 p.icon(ax, cy, ic, 7, DIM)
@@ -1326,5 +1387,5 @@ class LibraryPage(CanvasPage, tk.Frame):
         tw = bx - 8 - tx0
         if tw > 40:
             p.text(tx0, cy - 9, self.fit(pic.name, 10, "semi", tw), 10, "semi", anchor="w")
-            where = " · ".join(x for x in (pic.sub, self.stg.label(pic.category), Path(pic.rel).name) if x)
+            where = " · ".join(x for x in (self.cat_text(pic.sub), self.cat_text(self.stg.label(pic.category)), Path(pic.rel).name) if x)
             p.text(tx0, cy + 10, self.fit(where, 8, "", tw), 8, fill=FAINT, anchor="w")

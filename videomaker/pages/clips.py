@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from tkinter import filedialog
 
+from studio.i18n import _, N_, ngettext
 from ..engine import IMAGE_EXT, VIDEO_EXT
 from ..rules import SECTIONS
 from studio.look import WHITE, DIM, FAINT, GOLD_HEX, rounded_picture, Paint
@@ -15,17 +16,21 @@ class ClipsPage:
     A mixin of videomaker.launcher.Recordings (no __init__)."""
     # ------------------------------------------------------------ done page
     # ================================================================ Clips page
-    SECTION_NAMES = {"intro": "Intro", "card": "Card", "content": "Content", "characters": "Character cards",
-                     "outro": "Outro"}
+    SECTION_NAMES = {"intro": N_("Intro"), "card": N_("Card"), "content": N_("Content"),
+                     "characters": N_("Character cards"), "outro": N_("Outro")}
+
+    def sec_name(self, sec: str) -> str:
+        return _(self.SECTION_NAMES[sec])
 
     def clips_ribbon(self, cols) -> list[str]:
         proj = self.clips_project(cols)
         if not proj:
-            return ["Clips", "no project yet"]
+            return [_("Clips"), _("no project yet")]
         rows = self.clip_rows(self.clip_rules())
         n = sum(len(r) for r in rows.values())
-        total = sum(k or 0 for r in rows.values() for *_, k in r)
-        return [f"{n} clips", f"{fmt_len(total)} of video", Path(self.cproj_key[0]).stem[:40]]
+        total = sum(k or 0 for r in rows.values() for *_x, k in r)
+        return [ngettext("{n} clip", "{n} clips", n).format(n=n), _("{length} of video").format(length=fmt_len(total)),
+                Path(self.cproj_key[0]).stem[:40]]
 
     def folded(self) -> set:
         return set(self.cfg.data.get("folded_sections", []))
@@ -40,17 +45,18 @@ class ClipsPage:
     def add_clips(self, sec: str):
         images = sec in ("card", "characters")
         exts = (VIDEO_EXT | IMAGE_EXT) if sec in ("intro", "outro", "card", "characters") else VIDEO_EXT
-        types = [("Videos & images" if exts != VIDEO_EXT else "Videos", " ".join(f"*{e}" for e in sorted(exts))),
-                 ("All files", "*.*")]
+        types = [(_("Videos & images") if exts != VIDEO_EXT else _("Videos"), " ".join(f"*{e}" for e in sorted(exts))),
+                 (_("All files"), "*.*")]
         start = self.cfg.card_folder if images and Path(self.cfg.card_folder).is_dir() else (
             str(APP_DIR / self.cproj.preset) if sec in ("intro", "outro") and (APP_DIR / self.cproj.preset).is_dir()
             else self.folder)
         paths = filedialog.askopenfilenames(parent=self, filetypes=types, initialdir=start or None,
-                                            title=f"Add to {self.SECTION_NAMES[sec]}")
+                                            title=_("Add to {section}").format(section=self.sec_name(sec)))
         if paths:
             getattr(self.cproj, sec).extend(str(Path(x)).replace("\\", "/") for x in paths)
             self.save_clips()
-            self.message = f"{self.SECTION_NAMES[sec]}: added {len(paths)} file(s)"
+            self.message = ngettext("{section}: added {n} file", "{section}: added {n} files", len(paths)).format(
+                section=self.sec_name(sec), n=len(paths))
             self.redraw()
 
     def remove_clip(self, sec: str, i: int):
@@ -58,7 +64,8 @@ class ClipsPage:
         if i < len(files):
             name = Path(files.pop(i)).name
             self.save_clips()
-            self.message = f"{self.SECTION_NAMES[sec]}: removed {name} (from the project only: the file stays)"
+            self.message = _("{section}: removed {name} (from the project only: the file stays)").format(
+                section=self.sec_name(sec), name=name)
             self.redraw()
 
     def move_clip(self, sec: str, i: int, d: int):
@@ -73,12 +80,12 @@ class ClipsPage:
         proj = self.clips_project(cols)
         px0, py0, px1, py1 = 120, 160, w - 36, h - 140
         p.glass((px0, py0, px1, py1), 20)
-        self.notices(p, w, h, self.message or "Double-click a clip to watch it. Click a section's title to fold it.")
+        self.notices(p, w, h, self.message or _("Double-click a clip to watch it. Click a section's title to fold it."))
         if not proj:
-            p.text((px0 + px1) / 2, (py0 + py1) / 2 - 14, "No project yet", 15, "semi", anchor="center")
-            p.text((px0 + px1) / 2, (py0 + py1) / 2 + 16, "Pick the takes on Recordings, then Make project.", 11,
+            p.text((px0 + px1) / 2, (py0 + py1) / 2 - 14, _("No project yet"), 15, "semi", anchor="center")
+            p.text((px0 + px1) / 2, (py0 + py1) / 2 + 16, self.fit(_("Pick the takes on Recordings, then Make project."), 11, "", px1 - px0 - 40), 11,
                    fill=DIM, anchor="center")
-            self.big_button(p, w, h, "Recordings", lambda: self.show_page("video"), True, "next")
+            self.big_button(p, w, h, _("Recordings"), lambda: self.show_page("video"), True, "next")
             return
         rules = self.clip_rules()
         self.clip_media([f for sec in SECTIONS for f in getattr(proj, sec)])
@@ -87,8 +94,8 @@ class ClipsPage:
         y = py0 + 20
 
         # the video from start to end, each clip as long as it lasts in the video
-        items = [(sec, k or 0) for sec in SECTIONS for *_, k in rows[sec]]
-        total = sum(k for _, k in items)
+        items = [(sec, k or 0) for sec in SECTIONS for *_x, k in rows[sec]]
+        total = sum(k for _s, k in items)
         if total > 0:
             x, tw = ix0, ix1 - ix0
             for sec, k in items:
@@ -97,10 +104,10 @@ class ClipsPage:
                 x += seg
             x = ix0
             for sec in SECTIONS:
-                k = sum(kk or 0 for *_, kk in rows[sec])
+                k = sum(kk or 0 for *_x, kk in rows[sec])
                 if k > 0:
                     seg = tw * k / total
-                    label = f"{self.SECTION_NAMES[sec]}  {fmt_len(k)}"
+                    label = f"{self.sec_name(sec)}  {fmt_len(k)}"
                     if seg > 60:
                         p.text(x, y + 16, self.fit(label, 8, "", seg - 6), 8, fill=FAINT)
                     x += seg
@@ -137,7 +144,7 @@ class ClipsPage:
             ty = top + (avail - th) * (self.clips_scroll / (full - avail))
             p.rect((sx, ty, sx + 3, ty + th), (255, 255, 255, 110))
 
-        bx, by, bw, bh = self.big_button(p, w, h, "Next: Music", lambda: self.show_page("music"), True, "next")
+        bx, by, bw, bh = self.big_button(p, w, h, _("Next: Music"), lambda: self.show_page("music"), True, "next")
         self.round_button(p, w - 36 - 37, by + bh / 2, "edit", self.edit_rules, "rules")
 
     def draw_clip_head(self, p, sec, rows, folded, ix0, ix1, y):
@@ -146,16 +153,19 @@ class ClipsPage:
         y -= 1
         p.icon(ix0 + 8, y + 18, "right" if is_folded else "down", 9, WHITE if hot else DIM)
         p.rect((ix0 + 22, y + 11, ix0 + 26, y + 25), self.SECTION_COLORS[sec] + (255,))
-        p.text(ix0 + 36, y + 18, self.SECTION_NAMES[sec].upper(), 11, "semi", fill=GOLD_HEX, anchor="w")
-        kept = sum(k or 0 for *_, k in rows)
-        info = f"{len(rows)} file{'s' if len(rows) != 1 else ''}" + (f"  ·  {fmt_len(kept)}" if kept else "")
-        p.text(ix0 + 36 + p.tw(self.SECTION_NAMES[sec].upper(), 11, "semi") + 18, y + 18, info, 10, fill=FAINT, anchor="w")
+        title = self.sec_name(sec).upper()
+        title_w = min(p.tw(title, 11, "semi"), (ix1 - ix0) * 0.35)
+        p.text(ix0 + 36, y + 18, self.fit(title, 11, "semi", title_w), 11, "semi", fill=GOLD_HEX, anchor="w")
+        kept = sum(k or 0 for *_x, k in rows)
+        info = ngettext("{n} file", "{n} files", len(rows)).format(n=len(rows)) + (f"  ·  {fmt_len(kept)}" if kept else "")
+        ix = ix0 + 36 + title_w + 18
+        p.text(ix, y + 18, self.fit(info, 10, "", ix1 - 110 - 8 - ix), 10, fill=FAINT, anchor="w")
         self.hits.append(((ix0, y, ix1 - 110, y + 34), lambda: self.toggle_section(sec), ("chead", sec)))
         box = (ix1 - 92, y + 5, ix1, y + 31)
         hot = self.hover_key == ("cadd", sec)
         p.glass(box, 13, tint=(255, 255, 255, 50 if hot else 22))
         p.icon(box[0] + 18, y + 18, "add", 9)
-        p.text(box[0] + 32, y + 18, "Add", 10, "semi", anchor="w")
+        p.text(box[0] + 32, y + 18, self.fit(_("Add"), 10, "semi", box[2] - box[0] - 36), 10, "semi", anchor="w")
         self.hits.append((box, lambda: self.add_clips(sec), ("cadd", sec)))
 
     def draw_clip_row(self, p, sec, i, rows, ix0, ix1, y, rh):
@@ -192,15 +202,15 @@ class ClipsPage:
         bx0 = bx1 - min(300, (ix1 - ix0) * 0.28)
         cyc = y + rh / 2
         if not Path(f).exists():
-            p.text(bx1, cyc, "file not found", 10, fill="#ff9f9f", anchor="e")
+            p.text(bx1, cyc, self.fit(_("file not found"), 10, "", bx1 - bx0 + 80), 10, fill="#ff9f9f", anchor="e")
         elif info is None:
-            p.text(bx1, cyc, "reading…", 10, fill=FAINT, anchor="e")
+            p.text(bx1, cyc, _("reading…"), 10, fill=FAINT, anchor="e")
         elif info.is_image:
-            p.text(bx1, cyc, f"still picture  ·  {fmt_len(kept or 0)}", 10, fill=DIM, anchor="e")
+            p.text(bx1, cyc, self.fit(_("still picture  ·  {length}").format(length=fmt_len(kept or 0)), 10, "", bx1 - bx0 + 80), 10, fill=DIM, anchor="e")
         elif cut and info.duration:
             start, length = cut.window(info.duration)
             end = info.duration if length is None else start + length
-            extra = ([f"x{cut.speed:g}"] if cut.speed != 1 else []) + (["muted"] if cut.mute else [])
+            extra = ([f"x{cut.speed:g}"] if cut.speed != 1 else []) + ([_("muted")] if cut.mute else [])
             p.text(bx0, cyc - 7, "  ·  ".join([f"{start:.1f} s → {end:.1f} s"] + extra), 9, fill=FAINT, anchor="sw")
             p.text(bx1, cyc - 6, f"{kept:.1f} s" if kept else "?", 11, "semi", anchor="se")
             p.rect((bx0, cyc, bx1, cyc + 5), (255, 255, 255, 40))

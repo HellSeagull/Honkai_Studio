@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import identify as idf
+from studio.i18n import _, N_
 
 DEFAULT_DIR = str(Path(__file__).resolve().parent.parent / "Template_Generator")
 TEMPLATE_OF = {"MEMORIAL": "Template_MA_HD", "SUPERSTRING": "Template_Abyss_HD",
@@ -225,7 +226,7 @@ def read_layers(stem: str) -> dict:
         return {"ok": True}                       # nothing to read: its file says it all
     xcf = eng.template_path(stem)
     if not os.path.isfile(xcf):
-        return {"ok": False, "error": f"Template not found: {xcf}"}
+        return {"ok": False, "error": _("Template not found: {path}").format(path=xcf)}
     prof = g.profiles.profile_for(stem)
     try:
         return eng.run_gimp({"mode": "catalog", "xcf": xcf, "samples": eng.sample_spec(prof),
@@ -252,7 +253,7 @@ def load_draft(stem: str, folder: str | Path | None = None, cfg: dict | None = N
         return Draft(preset, stem, profiles.profile_for(stem), jt.Catalog(stem), model, model.merge(saved), [])
     xcf = eng.template_path(stem)
     if not os.path.isfile(xcf):
-        raise FileNotFoundError(f"Template not found: {xcf}")
+        raise FileNotFoundError(_("Template not found: {path}").format(path=xcf))
     profile = profiles.profile_for(stem)
     data = eng.load_catalog(xcf)
     if not data or not eng.catalog_complete(data, profile):
@@ -328,20 +329,21 @@ def _fill_memorial(d: Draft):
             old = cfg["boss"].get(r, "(none)")
             rank = _txt(cfg.get("boss_rank", {}).get(r))
             cfg["boss"][r] = best_layer(f.boss, layers, old, rank or "SSS")
-            _note(d, f"Boss {i + 1} picture", old, cfg["boss"][r])
+            _note(d, _("Boss {n} picture").format(n=i + 1), old, cfg["boss"][r])
             old = cfg["boss_name"][r]["text"]
             if f.name and not same_boss(f.boss or f.name, old):   # same boss: keep the name typed last time
                 cfg["boss_name"][r]["text"] = f.name
-                _note(d, f"Boss {i + 1} name", old, f.name)
+                _note(d, _("Boss {n} name").format(n=i + 1), old, f.name)
             if f.score:
                 old = _txt(cfg["score"][r])
                 cfg["score"][r] = {"show": True, "text": f.score}
-                _note(d, f"Score {i + 1}", old, f.score)
-        d.editable += [(f"boss_name.{r}", f"Boss {i + 1}", cfg["boss_name"][r]["text"]),
-                       (f"score.{r}", "Score", _txt(cfg["score"][r]))]
+                _note(d, _("Score {n}").format(n=i + 1), old, f.score)
+        d.editable += [(f"boss_name.{r}", _("Boss {n}").format(n=i + 1), cfg["boss_name"][r]["text"]),
+                       (f"score.{r}", _("Score"), _txt(cfg["score"][r]))]
         team = ", ".join(v for v in (_txt(cfg["valk"].get(r + c)) for c in SIDES) if v)
-        d.kept.append(f"Team {i + 1}: {team or '—'}  ·  {_txt(cfg['astral'].get(r)) or '—'}"
-                      f"  ·  boss {_txt(cfg['boss_type'].get(r))} {_txt(cfg['boss_rank'].get(r))}")
+        d.kept.append(_("Team {n}: {team}  ·  {astral}  ·  boss {type} {rank}").format(
+            n=i + 1, team=team or '—', astral=_txt(cfg['astral'].get(r)) or '—',
+            type=_txt(cfg['boss_type'].get(r)), rank=_txt(cfg['boss_rank'].get(r))))
 
 
 def _fill_superstring(d: Draft):
@@ -350,21 +352,22 @@ def _fill_superstring(d: Draft):
     if f:
         old = cfg["boss"]["image"]
         cfg["boss"]["image"] = best_layer(f.boss, d.cat.names("boss"), old)
-        _note(d, "Boss picture", old, cfg["boss"]["image"])
+        _note(d, _("Boss picture"), old, cfg["boss"]["image"])
         if f.name and not same_boss(f.boss or f.name, cfg["boss"].get("name", "")):
             old = cfg["boss"].get("name", "")
             cfg["boss"]["name"] = f.name
-            _note(d, "Boss name", old, f.name)
+            _note(d, _("Boss name"), old, f.name)
         if f.score:
             old = cfg.get("score", "")
             cfg["score"] = f.score
-            _note(d, "Score", old, f.score)
+            _note(d, _("Score"), old, f.score)
     lines = (cfg["boss"].get("info", "") + "\n").split("\n")
-    d.editable += [("boss.name", "Boss", cfg["boss"].get("name", "")),
-                   ("info.0", "Element", lines[0]), ("info.1", "Level", " ".join(lines[1:]).strip()),
-                   ("score", "Score", cfg.get("score", ""))]
+    d.editable += [("boss.name", _("Boss"), cfg["boss"].get("name", "")),
+                   ("info.0", _("Element"), lines[0]), ("info.1", _("Level"), " ".join(lines[1:]).strip()),
+                   ("score", _("Score"), cfg.get("score", ""))]
     team = " | ".join(f"{s['valk']} {s['rank']}" for s in (cfg["slots"][k] for k in SIDES))
-    d.kept.append(f"Team: {team}  ·  Astral Op {cfg['astral'].get('image')} {cfg['astral'].get('rank')}")
+    d.kept.append(_("Team: {team}  ·  Astral Op {image} {rank}").format(
+        team=team, image=cfg['astral'].get('image'), rank=cfg['astral'].get('rank')))
 
 
 def _fill_starward(d: Draft):
@@ -379,7 +382,7 @@ def _fill_starward(d: Draft):
     if pick and cfg["mode"].get("") != pick:
         old = cfg["mode"].get("", "(none)")
         cfg["mode"][""] = pick
-        _note(d, "Game mode", old, pick)
+        _note(d, _("Game mode"), old, pick)
     for i, side in enumerate(SIDES):
         f = d.fights[i] if i < len(d.fights) else None
         if not f:
@@ -394,7 +397,7 @@ def _fill_starward(d: Draft):
                     for n in now:
                         bosses[n] = "(none)"
                     bosses[pick] = side
-                    _note(d, f"Boss {i + 1}", ", ".join(now) or "—", pick)
+                    _note(d, _("Boss {n}").format(n=i + 1), ", ".join(now) or "—", pick)
         scores = cfg.get("scores", {})
         big, small = STARWARD_SCORES[side]
         key = small if scores.get(small, {}).get("show") and not scores.get(big, {}).get("show") else big
@@ -407,15 +410,16 @@ def _fill_starward(d: Draft):
         if now is not None and key in scores:
             old = _txt(scores[key])
             scores[key] = {**scores[key], "show": True, "text": now}
-            _note(d, f"Score {i + 1}", old.replace("\n", " / "), now.replace("\n", " / "))
+            _note(d, _("Score {n}").format(n=i + 1), old.replace("\n", " / "), now.replace("\n", " / "))
     scores = cfg.get("scores", {})
     for i, side in enumerate(SIDES):
         big, small = STARWARD_SCORES[side]
         key = small if scores.get(small, {}).get("show") and not scores.get(big, {}).get("show") else big
-        d.editable.append((f"scores.{key}", f"Score {i + 1}", _txt(scores.get(key, {})).replace("\n", " / ")))
-    d.editable.append(("title", "Title", _txt(cfg.get("title", {}).get("")).replace("\n", " / ")))
+        d.editable.append((f"scores.{key}", _("Score {n}").format(n=i + 1), _txt(scores.get(key, {})).replace("\n", " / ")))
+    d.editable.append(("title", _("Title"), _txt(cfg.get("title", {}).get("")).replace("\n", " / ")))
     chars = [n for side in SIDES for n, s in cfg.get("chars", {}).items() if s == side]
-    d.kept.append(f"Characters: {', '.join(chars) or '—'}  ·  mode {_txt(cfg.get('mode', {}).get(''))}")
+    d.kept.append(_("Characters: {names}  ·  mode {mode}").format(
+        names=', '.join(chars) or '—', mode=_txt(cfg.get('mode', {}).get(''))))
 
 
 def _fill_anomaly(d: Draft):
@@ -423,8 +427,8 @@ def _fill_anomaly(d: Draft):
     {king} and {cycle} do: the King is the last fight, the cycles add up over the fights."""
     _anomaly_values(d)
     chars = [n for side in SIDES for n, s in d.cfg.get("splash", {}).items() if s == side]
-    d.kept.append(f"Splash art: {', '.join(chars) or '—'}")
-    d.kept.append("King and Cycles go in the YouTube description (the card is named by the week number).")
+    d.kept.append(_("Splash art: {names}").format(names=', '.join(chars) or '—'))
+    d.kept.append(_("King and Cycles go in the YouTube description (the card is named by the week number)."))
 
 
 def _anomaly_values(d: Draft):
@@ -439,15 +443,15 @@ def _anomaly_values(d: Draft):
     if d.fights:
         last = re.split(r"[:：]", d.fights[-1].name or d.fights[-1].boss)[0].strip(" \"'")
         if last and not same_boss(last, king):
-            _note(d, "King", king, last)
+            _note(d, _("King"), king, last)
             king = last
         cyc = [f.cycles for f in d.fights]
         if all(c is not None for c in cyc):
             now = f"{sum(cyc)} Cycle"
-            _note(d, "Cycles", cycle, now)
+            _note(d, _("Cycles"), cycle, now)
             cycle = now
     d.values = {"king": king, "cycle": cycle}
-    d.editable += [("values.king", "King", king), ("values.cycle", "Cycles", cycle)]
+    d.editable += [("values.king", _("King"), king), ("values.cycle", _("Cycles"), cycle)]
 
 
 def _fight_values(f: Fight | None) -> dict:
@@ -524,7 +528,7 @@ def _fill_json(d: Draft):
         if l.get("name_to") and not resolve(next((x.get("fill") for x in jt.layers(t, "text")
                                                     if x["id"] == l["name_to"]), None), l.get("fight")):
             texts[l["name_to"]] = it.get("name", "")
-        _note(d, f"{l.get('label', l['id'])} picture", cur.get("name") or "—", it.get("name", ""))
+        _note(d, _("{label} picture").format(label=l.get('label', l['id'])), cur.get("name") or "—", it.get("name", ""))
 
 
 def prefill_thumb(preset: str, fights: list[Fight], folder: str | Path | None = None,
@@ -549,22 +553,22 @@ def prefill_thumb(preset: str, fights: list[Fight], folder: str | Path | None = 
                 continue
             old = cfg["boss"].get(side, "(none)")
             cfg["boss"][side] = best_layer(f.boss, layers, old, "SSS")
-            _note(d, f"Boss {i + 1}", old, cfg["boss"][side])
+            _note(d, _("Boss {n}").format(n=i + 1), old, cfg["boss"][side])
             if f.score and side in cfg.get("score", {}):
                 old = _txt(cfg["score"][side])
                 cfg["score"][side] = {**cfg["score"][side], "show": True, "text": f.score}
-                _note(d, f"Score {i + 1}", old, f.score)
+                _note(d, _("Score {n}").format(n=i + 1), old, f.score)
     elif preset == "SUPERSTRING" and "" in cfg.get("boss", {}):
         old = cfg["boss"][""]
         cfg["boss"][""] = best_layer(fights[0].boss, layers, old)
-        _note(d, "Boss", old, cfg["boss"][""])
+        _note(d, _("Boss"), old, cfg["boss"][""])
     return d
 
 
 def set_value(d: Draft, key: str, value: str):
     """A value typed in the Card page (keys from Draft.editable)."""
     cfg = d.cfg
-    a, _, b = key.partition(".")
+    a, _x, b = key.partition(".")
     if d.preset == "MEMORIAL":
         if a == "boss_name":
             cfg["boss_name"][b]["text"] = value
@@ -599,6 +603,72 @@ def write_values(d: Draft):
     for k, v in d.values.items():
         if v and now.get(k) != v:
             yd.set_value(game, k, v)
+
+
+# ------------------------------------------------------------------ the engine's messages, shown in the user's language
+# Template_Generator/template_engine.py is also the old GTK program's engine and stays English (its messages are
+# compared and logged as they are); the app translates them where it shows them, by these patterns.
+_ENGINE_TEXTS = [
+    (r"No text layer in group '(?P<group>.+)' for the boss name\.", N_("No text layer in group '{group}' for the boss name.")),
+    (r"'(?P<name>.+?)' is used in more than one slot: a layer can only be in one place\.",
+     N_("'{name}' is used in more than one slot: a layer can only be in one place.")),
+    (r"(?P<slot>\w+): no valkyrie selected\.", N_("{slot}: no valkyrie selected.")),
+    (r"(?P<slot>\w+): no weapon selected\.", N_("{slot}: no weapon selected.")),
+    (r"(?P<slot>\w+): no stigmata selected\.", N_("{slot}: no stigmata selected.")),
+    (r"(?P<slot>\w+): no type selected\.", N_("{slot}: no type selected.")),
+    (r"(?P<slot>\w+): weapon '(?P<name>.+?)' does not match valkyrie '(?P<code>.+?)'\.",
+     N_("{slot}: weapon '{name}' does not match valkyrie '{code}'.")),
+    (r"(?P<slot>\w+): stigmata '(?P<name>.+?)' does not match valkyrie '(?P<code>.+?)'\.",
+     N_("{slot}: stigmata '{name}' does not match valkyrie '{code}'.")),
+    (r"Layer '(?P<name>.+?)' not found in the template; it will be skipped\.",
+     N_("Layer '{name}' not found in the template; it will be skipped.")),
+    (r"'(?P<name>.+?)' is not a layer of group '(?P<group>.+?)'\.", N_("'{name}' is not a layer of group '{group}'.")),
+    (r"'(?P<name>.+?)' is not one of the choices\.", N_("'{name}' is not one of the choices.")),
+    (r"'(?P<name>.+?)': unknown side '(?P<side>.+?)'\.", N_("'{name}': unknown side '{side}'.")),
+    (r"Text '(?P<name>.+?)' has several styles; the new text will use one style only\.",
+     N_("Text '{name}' has several styles; the new text will use one style only.")),
+    (r"'(?P<name>.+?)': block '(?P<side>.+?)' was not found in '(?P<layer>.+?)'; the picture is shown without a new mask\.",
+     N_("'{name}': block '{side}' was not found in '{layer}'; the picture is shown without a new mask.")),
+    (r"'(?P<name>.+?)' is mirrored to the (?P<side>\w+) side, but '(?P<other>.+?)' already exists \(made for that side\): you may prefer it\.",
+     N_("'{name}' is mirrored to the {side} side, but '{other}' already exists (made for that side): you may prefer it.")),
+    (r"(?P<group>.+?): (?P<n>\d+) pictures on the (?P<side>\w+) side \((?P<names>.*)\)\.",
+     N_("{group}: {n} pictures on the {side} side ({names}).")),
+    (r"Generating in GIMP… \(then scaling to (?P<w>\d+)×(?P<h>\d+)\)", N_("Generating in GIMP… (then scaling to {w}×{h})")),
+    (r"Generating in GIMP \(1/2\)…", N_("Generating in GIMP (1/2)…")),
+    (r"AI upscaling \(2/2\)… this can take a minute", N_("AI upscaling (2/2)… this can take a minute")),
+    (r"(?s)GIMP did not return a result\.\n(?P<rest>.*)", N_("GIMP did not return a result.\n{rest}")),
+    (r"(?s)Real-ESRGAN not found:\n(?P<path>.*)", N_("Real-ESRGAN not found:\n{path}")),
+    (r"(?s)AI upscaling failed:\n(?P<error>.*)", N_("AI upscaling failed:\n{error}")),
+    (r"(?s)GIMP 3 not found: \.xcf templates need it \(Settings › Folders › GIMP 3 to pick its folder\)\. "
+     r"template\.json templates render without it\.",
+     N_("GIMP 3 not found: .xcf templates need it (Settings › Folders › GIMP 3 to pick its folder). "
+        "template.json templates render without it.")),
+    (r"GIMP not found: Fast renderer only", N_("GIMP not found: Fast renderer only")),
+    # Template_Generator/jsontemplate.py (validate) and pilrender.py (warnings, errors)
+    (r"(?P<label>.+): no picture chosen\.", N_("{label}: no picture chosen.")),
+    (r"(?P<label>.+): empty\.", N_("{label}: empty.")),
+    (r"Pillow render: '(?P<name>.+?)' is not supported yet", N_("Pillow render: '{name}' is not supported yet")),
+    (r"Pillow render: filter (?P<op>.+?) of text '(?P<name>.+?)' left out",
+     N_("Pillow render: filter {op} of text '{name}' left out")),
+    (r"Real-ESRGAN produced a blank image: the graphics card is probably out of memory\. "
+     r"Close other programs that use it and try again, or choose the GIMP upscaler\.",
+     N_("Real-ESRGAN produced a blank image: the graphics card is probably out of memory. "
+        "Close other programs that use it and try again, or choose the GIMP upscaler.")),
+]
+_ENGINE_RES = [(re.compile(rx, re.S), tpl) for rx, tpl in _ENGINE_TEXTS]
+_SLOT_WORDS = (N_("Left"), N_("Middle"), N_("Right"))
+
+
+def tr_engine(msg: str) -> str:
+    """An engine / profile message (warning, error, progress line) in the interface language; text that matches
+    no pattern (a user's file name, a traceback) stays as it is."""
+    msg = str(msg)
+    for rx, tpl in _ENGINE_RES:
+        m = rx.fullmatch(msg)
+        if m:
+            vals = {k: (_(v) if k in ("slot", "side") else v) for k, v in m.groupdict().items()}
+            return _(tpl).format(**vals)
+    return msg
 
 
 # ------------------------------------------------------------------ check, name, render
@@ -714,7 +784,7 @@ def insert_block(d: Draft, seed) -> "np.ndarray | None":
     from Template_Generator.kit import kit_dir
     if not (kit_dir(d.stem) / "kit.json").exists():
         return None
-    errs, acts, _ = check(d)
+    errs, acts, _w = check(d)
     if errs:
         return None
     acts = [a for a in acts if a[0] != "insert_picture"]
@@ -1010,13 +1080,15 @@ def check(d: Draft) -> tuple[list[str], list, list[str]]:
         warns = [w for w in warns if w not in quiet]
         return errs, acts + up + insert_actions(d.stem, d.cfg) if not errs else acts, warns
     errs, cfg, cat = [], d.cfg, d.cat
-    checks = [("Boss image", cfg["boss"]["image"], "boss"), ("Astral Op", cfg["astral"]["image"], "astral")]
+    checks = [(_("Boss image"), cfg["boss"]["image"], "boss"), (_("Astral Op"), cfg["astral"]["image"], "astral")]
+    kinds = {"valk": _("valkyrie"), "weapon": _("weapon"), "stigmata": _("stigmata")}
     for s in eng.SLOTS:
         for key in ("valk", "weapon", "stigmata"):
-            checks.append((f"{eng.SLOT_LABELS[s]} {key}", cfg["slots"][s][key], key))
+            checks.append((_("{slot} {item}").format(slot=_(eng.SLOT_LABELS[s]), item=kinds[key]), cfg["slots"][s][key], key))
     for label, v, key in checks:
         if v != eng.NONE and v not in cat.names(key):
-            errs.append(f"{label}: '{v}' is not a layer of group '{eng.GROUPS[key]}'.")
+            errs.append(_("{label}: '{value}' is not a layer of group '{group}'.").format(
+                label=label, value=v, group=eng.GROUPS[key]))
     acts, warns = eng.build_plan(cat, cfg) if not errs else ([], [])
     warns = [w for w in warns if w not in quiet]
     return errs, acts + up + insert_actions(d.stem, cfg) if not errs else acts, warns
@@ -1118,8 +1190,9 @@ def render(d: Draft, progress=lambda m: None) -> dict:
     if (s.get("renderer", "auto") != "gimp" or not gimp_py) and pillow_ready(d.stem):
         return _render_pillow(d, g, acts, out, size, upscaler, progress)     # without GIMP: always the fast one
     if not gimp_py:
-        return {"ok": False, "error": eng.GIMP_MISSING + ": this .xcf template isn't prepared for it yet. Install "
-                                      "GIMP 3 once to prepare it, or choose a template.json template."}
+        return {"ok": False, "error": _("{missing}: this .xcf template isn't prepared for it yet. Install "
+                                      "GIMP 3 once to prepare it, or choose a template.json template.").format(
+            missing=_(eng.GIMP_MISSING))}
     job = {"dir": str(g.dir), "xcf": eng.template_path(d.stem), "actions": acts, "out": str(out),
            "size": size, "upscaler": upscaler, "also_jpg": bool(d.profile.get("also_jpg")),
            "stem": d.stem, "cfg": described_cfg(d)}
@@ -1127,7 +1200,7 @@ def render(d: Draft, progress=lambda m: None) -> dict:
     runner = g.dir / ".card_runner.py"
     job_file.write_text(json.dumps(job, ensure_ascii=False), encoding="utf-8")
     runner.write_text(RUNNER, encoding="utf-8")
-    res = {"ok": False, "error": "GIMP's Python gave no result."}
+    res = {"ok": False, "error": _("GIMP's Python gave no result.")}
     proc = subprocess.Popen([gimp_py, str(runner), str(job_file)], cwd=str(g.dir), stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                             creationflags=0x08000000, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
@@ -1143,12 +1216,14 @@ def render(d: Draft, progress=lambda m: None) -> dict:
     proc.wait()
     if not res.get("ok") and tail:
         res["error"] = res.get("error", "") + "\n" + "\n".join(tail)
+    if str(res.get("warning", "")).startswith("description not written:"):      # (said in GIMP's Python)
+        res["warning"] = _("description not written:") + res["warning"][len("description not written:"):]
     if res.get("ok"):
         remember(d)
         cut = cut_off(res.get("output", ""))
         if cut:
-            res["warning"] = (f"The bottom {cut} % of the card is empty: the render was cut short (VRAM full?). "
-                              "Generate it again.")
+            res["warning"] = _("The bottom {percent} % of the card is empty: the render was cut short (VRAM full?). "
+                               "Generate it again.").format(percent=cut)
         if s.get("renderer", "auto") != "gimp":
             prepare_kit(d.stem)       # so the next card of this template renders without GIMP
     return res
@@ -1173,7 +1248,7 @@ def _render_json(d: Draft, g, out: Path, size) -> dict:
         res["txt"] = g.yd.write(d.stem, d.profile, described_cfg(d), res.get("output") or str(out))
     except Exception:
         import traceback
-        res["warning"] = "description not written:\n" + traceback.format_exc()
+        res["warning"] = _("description not written:") + "\n" + traceback.format_exc()
     return res
 
 
@@ -1225,7 +1300,7 @@ def _render_pillow(d: Draft, g, acts, out: Path, size, upscaler, progress) -> di
         res["txt"] = g.yd.write(d.stem, d.profile, described_cfg(d), res.get("output") or str(out))
     except Exception:
         import traceback
-        res["warning"] = "description not written:\n" + traceback.format_exc()
+        res["warning"] = _("description not written:") + "\n" + traceback.format_exc()
     if res.get("warnings"):
         res["warning"] = (res.get("warning", "") + "\n" + "\n".join(res["warnings"])).strip()
     remember(d)

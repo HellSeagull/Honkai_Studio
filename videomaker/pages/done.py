@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from PIL import Image
 
+from studio.i18n import _, N_, ngettext
 from .. import identify as idf
 from .. import cleanup, history, shorts, youtube
 from ..engine import VIDEO_EXT
@@ -22,6 +23,12 @@ from .common import THUMBS, short_path
 
 if TYPE_CHECKING:
     from ..launcher import Recordings
+
+PRIVACY = {"private": N_("private"), "unlisted": N_("unlisted"), "public": N_("public")}   # YouTube's values stay English
+
+
+def privacy_name(value: str) -> str:
+    return _(PRIVACY[value]) if value in PRIVACY else value
 
 
 class DonePage:
@@ -119,11 +126,11 @@ class DonePage:
     def done_ribbon(self, cols) -> list[str]:
         pp, video = self.final_video(cols)
         if not pp:
-            return ["Done?", "no project yet"]
+            return [_("Done?"), _("no project yet")]
         if not video or not Path(video).exists():
-            return ["Done?", Path(pp).stem[:40], "not rendered yet"]
+            return [_("Done?"), Path(pp).stem[:40], _("not rendered yet")]
         title = cleanup.title_of(video)
-        return ["Past render" if self.past_render else "Finished video", title if len(title) <= 46 else title[:44] + "…"]
+        return [_("Past render") if self.past_render else _("Finished video"), title if len(title) <= 46 else title[:44] + "…"]
 
     def layout_done(self, p: "Paint", w: float, h: float, cols, loose):
         px0, py0, px1, py1 = 120, 160, w - 36, h - 140
@@ -157,8 +164,9 @@ class DonePage:
             stamp = time.strftime("%d/%m %H:%M", time.localtime(os.path.getmtime(video)))
             has_txt = Path(video).with_suffix(".txt").exists()
             p.text(vx0, vy0 + vh + 14, self.fit(cleanup.title_of(video), 11, "semi", vw), 11, "semi")
-            p.text(vx0, vy0 + vh + 40, f"{Path(video).name}  ·  {dur}  ·  {cleanup.fmt_size(cleanup.size_of([video]))}"
-                   f"  ·  rendered {stamp}  ·  {'description ✓' if has_txt else 'no description'}", 9, fill=FAINT, width=vw)
+            facts = [Path(video).name, dur, cleanup.fmt_size(cleanup.size_of([video])),
+                     _("rendered {stamp}").format(stamp=stamp), _("description ✓") if has_txt else _("no description")]
+            p.text(vx0, vy0 + vh + 40, "  ·  ".join(facts), 9, fill=FAINT, width=vw, lines=2)
             # Publish on YouTube
             py = vy0 + vh + 72
             done = youtube.published(video)
@@ -170,12 +178,12 @@ class DonePage:
                 self.draw_upload(p, vx0, py, vw)
                 label = None
             elif done:
-                label = f"On YouTube ({done.get('privacy', '')}) · open in Studio"
+                label = _("On YouTube ({privacy}) · open in Studio").format(privacy=privacy_name(done.get("privacy", "")))
                 fn = lambda u=done.get("studio") or done.get("url"): os.startfile(u)
             elif self.queued_of(video):
-                label, fn = "Publish queued · click to unqueue", (lambda v=video: self.unqueue(v))
+                label, fn = _("Publish queued · click to unqueue"), (lambda v=video: self.unqueue(v))
             else:
-                label, fn = "Publish on YouTube", (lambda v=video, pj=pp: self.open_publish(v, pj))
+                label, fn = _("Publish on YouTube"), (lambda v=video, pj=pp: self.open_publish(v, pj))
             if label:
                 label = self.fit(label, 10, "semi", vw - 56)
                 box = (vx0, py, vx0 + 56 + p.tw(label, 10, "semi"), py + 38)
@@ -191,29 +199,32 @@ class DonePage:
             if fight_shorts:
                 by = self.draw_fight_shorts(p, vx0, py + gap, vw, video, pp, cols) - 38
             if up_short:                                    # the Short's upload: its bar under the buttons
-                self.draw_upload(p, vx0, by + 52, vw, "Uploading the Short")
+                self.draw_upload(p, vx0, by + 52, vw, _("Uploading the Short"))
         else:
             p.glass((vx0, vy0, vx0 + vw, vy0 + vh), 14, tint=(0, 0, 0, 60))
-            lines = (("No project yet", "Recordings → Make project, render it in Video Maker, then come back here.")
+            lines = ((_("No project yet"), _("Recordings → Make project, render it in Video Maker, then come back here."))
                      if not pp else
-                     ("Not rendered yet", f"Render {Path(pp).stem} in Video Maker: it shows up here when it's written."))
-            p.text(vx0 + vw / 2, vy0 + vh / 2 - 14, lines[0], 14, "semi", fill=DIM, anchor="center")
-            p.text(vx0 + vw / 2, vy0 + vh / 2 + 14, lines[1], 10, fill=FAINT, anchor="center", width=vw - 40)
+                     (_("Not rendered yet"),
+                      _("Render {name} in Video Maker: it shows up here when it's written.").format(name=Path(pp).stem)))
+            p.text(vx0 + vw / 2, vy0 + vh / 2 - 14, self.fit(lines[0], 14, "semi", vw - 20), 14, "semi", fill=DIM,
+                   anchor="center")
+            p.text(vx0 + vw / 2, vy0 + vh / 2 + 14, lines[1], 10, fill=FAINT, anchor="n", width=vw - 40, lines=3)
 
         # right: what happens on confirm
         sets = self.take_sets(cols, loose)
         dest = self.cfg.data.get("finished_folder") or str(videos_dir())
         rx0, rx1 = vx0 + vw + 40, px1 - 26
         y = py0 + 24
-        p.text(rx0, y, "WHEN YOU CONFIRM", 10, "semi", fill=GOLD_HEX)
+        p.text(rx0, y, self.fit(_("WHEN YOU CONFIRM"), 10, "semi", rx1 - rx0), 10, "semi", fill=GOLD_HEX)
         y += 32
-        rows = [("move", "Move the video and its description", f"to {short_path(dest)}, named after its title", rendered)]
-        for key, label in (("used", "Takes used in the video"), ("others", "Other takes of this run"),
-                           ("loose", "Files not recognised")):
+        rows = [("move", _("Move the video and its description"),
+                 _("to {folder}, named after its title").format(folder=short_path(dest)), rendered)]
+        for key, label in (("used", _("Takes used in the video")), ("others", _("Other takes of this run")),
+                           ("loose", _("Files not recognised"))):
             files = cleanup.with_sidecars(sets[key])
             if sets[key]:
                 rows.append((key, f"{label}  ({len(sets[key])})",
-                             f"to the Recycle Bin  ·  {cleanup.fmt_size(cleanup.size_of(files))}", True))
+                             _("to the Recycle Bin  ·  {size}").format(size=cleanup.fmt_size(cleanup.size_of(files))), True))
         for key, label, detail, possible in rows:
             on = self.done_opts[key] and possible
             box = (rx0, y - 4, rx1, y + 44)
@@ -225,26 +236,27 @@ class DonePage:
                 p.icon(rx0 + 18, y + 14, "check", 8, YELLOW_INK)
             else:
                 p.outline((rx0 + 6, y + 2, rx0 + 30, y + 26), 12, (255, 255, 255, 120), 1)
-            p.text(rx0 + 42, y + 2, label, 11, "semi", fill=WHITE if possible else FAINT)
-            p.text(rx0 + 42, y + 24, detail, 9, fill=DIM if possible else FAINT, width=rx1 - rx0 - 50)
+            p.text(rx0 + 42, y + 2, self.fit(label, 11, "semi", rx1 - rx0 - 50), 11, "semi", fill=WHITE if possible else FAINT)
+            p.text(rx0 + 42, y + 24, detail, 9, fill=DIM if possible else FAINT, width=rx1 - rx0 - 50, lines=2)
             if possible:
                 self.hits.append((box, lambda k=key: self.toggle_opt(k), f"opt:{key}"))
             y += 58
         y += 6
-        p.text(rx0, y, "ALWAYS KEPT", 10, "semi", fill=GOLD_HEX)
+        p.text(rx0, y, self.fit(_("ALWAYS KEPT"), 10, "semi", rx1 - rx0), 10, "semi", fill=GOLD_HEX)
         y += 26
-        for line in ("The card and its description (Template Generator output)",
-                     "The project file (.vmproj) and the preset folders, Output included",
-                     "Nothing is deleted for good: the Recycle Bin can restore every take"):
-            p.text(rx0, y, line, 9, fill=DIM, width=rx1 - rx0)
-            y += 20
+        for line in (_("The card and its description (Template Generator output)"),
+                     _("The project file (.vmproj) and the preset folders, Output included"),
+                     _("Nothing is deleted for good: the Recycle Bin can restore every take")):
+            p.text(rx0, y, line, 9, fill=DIM, width=rx1 - rx0, lines=2)
+            y += max(20, p.text_h(line, 9, "", rx1 - rx0, 2) + 6)
         study = self.preset() == "SUPERSTRING" and sets["used"]
         if study:
             y += 12
             box = (rx0, y, rx0 + 330, y + 36)
             p.glass(box, 18, tint=(255, 255, 255, 50 if self.hover_key == "study" else 26))
             p.icon(rx0 + 22, y + 18, "edit", 11)
-            p.text(rx0 + 42, y + 18, "Label the fight in Study first (phase library)", 10, "semi", anchor="w")
+            p.text(rx0 + 42, y + 18, self.fit(_("Label the fight in Study first (phase library)"), 10, "semi", 330 - 50), 10, "semi",
+                   anchor="w")
             self.hits.append((box, lambda v=sets["used"][0]: self.open_study(v), "study"))
         if rendered and pp:
             # the description is older than what it is made of: the phases (Study) or the card's .txt (Week…)
@@ -253,17 +265,17 @@ class DonePage:
             if txt.exists():
                 made = txt.stat().st_mtime
                 if study and self.phases_saved_at(sets["used"][0], "SUPERSTRING") > made:
-                    why = "phases changed"
+                    why = _("phases changed")
                 else:
                     try:
                         card = Project.load(pp).card
                         ctxt = Path(card[0]).with_suffix(".txt") if card else None
                         if ctxt and ctxt.exists() and ctxt.stat().st_mtime > made:
-                            why = "card changed"
+                            why = _("card changed")
                     except Exception:
                         pass
             stale = bool(why)
-            label = "Rewrite description" + (f"  ·  {why}" if why else "")
+            label = _("Rewrite description") + (f"  ·  {why}" if why else "")
             y += 46 if study else 12
             label = self.fit(label, 10, "semi", rx1 - rx0 - 60)
             box = (rx0, y, rx0 + max(330, 60 + p.tw(label, 10, "semi")), y + 36)
@@ -273,14 +285,14 @@ class DonePage:
             p.text(rx0 + 42, y + 18, label, 10, "semi", anchor="w")
             self.hits.append((box, lambda pj=pp: self.write_description(pj), "redesc"))
 
-        past = ("No run in the recordings folder: this is the last render. Its Shorts can be edited and made "
-                "again (✎ next to each); clean up needs the run's takes.")
+        past = _("No run in the recordings folder: this is the last render. Its Shorts can be edited and made "
+                 "again (✎ next to each); clean up needs the run's takes.")
         self.notices(p, w, h, self.message or (past if self.past_render and rendered else
-                                               "Watch it once more, then confirm: it's done." if rendered else
-                                               "This step tidies up once the video is rendered and OK."))
+                                               _("Watch it once more, then confirm: it's done.") if rendered else
+                                               _("This step tidies up once the video is rendered and OK.")))
         ready = (rendered and not self.cleaning and not self.pending and not self.uploading and not self.rendering
                  and not self.past_render)
-        bx, by, bw, bh = self.big_button(p, w, h, "Cleaning up…" if self.cleaning else "It's done · Clean up",
+        bx, by, bw, bh = self.big_button(p, w, h, _("Cleaning up…") if self.cleaning else _("It's done · Clean up"),
                                          self.clean_up if ready else self.not_done, ready, "clean")
         self.round_button(p, w - 36 - 37, by + bh / 2, "back", lambda: self.show_page("video"), "back")
 
@@ -293,12 +305,12 @@ class DonePage:
     def queued_of(self, video) -> bool:
         """True while this file waits for the upload in progress to finish (Publish pressed during it)."""
         key = os.path.normcase(str(video))
-        return any(os.path.normcase(str(post.video)) == key for post, _ in getattr(self, "up_queue", []))
+        return any(os.path.normcase(str(post.video)) == key for post, _t in getattr(self, "up_queue", []))
 
     def unqueue(self, video):
         key = os.path.normcase(str(video))
         self.up_queue = [q for q in getattr(self, "up_queue", []) if os.path.normcase(str(q[0].video)) != key]
-        self.message = f"{Path(video).name} won't be uploaded (taken out of the queue)."
+        self.message = _("{name} won't be uploaded (taken out of the queue).").format(name=Path(video).name)
         self.redraw()
 
     def open_publish(self, video: str, project: str):
@@ -308,7 +320,8 @@ class DonePage:
         if youtube.published(video):
             return
         if self.uploading_of(video) or self.queued_of(video):
-            self.message = f"{Path(video).name} is already {'uploading' if self.uploading_of(video) else 'queued'}."
+            self.message = (_("{name} is already uploading.") if self.uploading_of(video)
+                            else _("{name} is already queued.")).format(name=Path(video).name)
             return self.redraw()
         PublishDialog(self, video, project)
 
@@ -317,36 +330,41 @@ class DonePage:
             return                                      # never twice
         if self.uploading:                              # one at a time: it starts when this one ends
             self.up_queue = getattr(self, "up_queue", []) + [(post, playlist_title)]
-            self.message = (f"Queued “{post.title}” ({post.privacy}): it uploads when the current upload ends "
-                            "(click it again to take it out).")
+            self.message = _("Queued “{title}” ({privacy}): it uploads when the current upload ends "
+                             "(click it again to take it out).").format(title=post.title, privacy=privacy_name(post.privacy))
             return self.redraw()
-        self.uploading = "Uploading… 0 %"
+        self.uploading = _("Uploading… {percent} %").format(percent=0)
         self.up_video = str(post.video)
-        self.up_prog = (0.0, "Signing in…")
+        self.up_prog = (0.0, _("Signing in…"))
         self.up_cancel = cancel = threading.Event()
-        self.message = f"Uploading “{post.title}” ({post.privacy})…"
+        self.message = _("Uploading “{title}” ({privacy})…").format(title=post.title, privacy=privacy_name(post.privacy))
         self.redraw()
 
         def progress(frac, msg):
-            self.calls.put(lambda: (setattr(self, "uploading", f"Uploading… {frac * 100:.0f} %"),
+            self.calls.put(lambda: (setattr(self, "uploading", _("Uploading… {percent} %").format(percent=f"{frac * 100:.0f}")),
                                     setattr(self, "up_prog", (frac, msg)), self.redraw_later()))
 
         def work():
             try:
                 yt = youtube.service(interactive=False)
                 res = youtube.upload(yt, post, progress, cancel)
-                msg = (f"On YouTube: {res['url']}  ({res['privacy']}"
-                       + (f", goes public {post.publish_at[:16].replace('T', ' ')} UTC" if post.publish_at else "") + ")"
-                       + (f"  ·  playlist {playlist_title}" if playlist_title and not res["warnings"] else "")
-                       + ("  ·  ⚠ " + "; ".join(res["warnings"]) if res["warnings"] else ""))
+                msg = (_("On YouTube: {url}  ({privacy}, goes public {when} UTC)").format(
+                           url=res["url"], privacy=privacy_name(res["privacy"]),
+                           when=post.publish_at[:16].replace("T", " "))
+                       if post.publish_at else
+                       _("On YouTube: {url}  ({privacy})").format(url=res["url"], privacy=privacy_name(res["privacy"])))
+                if playlist_title and not res["warnings"]:
+                    msg += "  ·  " + _("playlist {title}").format(title=playlist_title)
+                if res["warnings"]:
+                    msg += "  ·  ⚠ " + "; ".join(res["warnings"])
             except youtube.Cancelled as c:
                 if c.removed:
-                    msg = "Upload cancelled, and the unfinished video was deleted from your channel."
+                    msg = _("Upload cancelled, and the unfinished video was deleted from your channel.")
                 else:
-                    msg = ("Upload cancelled. ⚠ The unfinished video couldn't be found to delete: check YouTube Studio "
-                           "→ Content and delete it there.")
+                    msg = _("Upload cancelled. ⚠ The unfinished video couldn't be found to delete: check YouTube Studio "
+                            "→ Content and delete it there.")
             except Exception as e:
-                msg = f"⚠ Upload failed: {youtube._reason(e) if hasattr(e, 'content') else e}"
+                msg = _("⚠ Upload failed: {error}").format(error=youtube._reason(e) if hasattr(e, "content") else e)
             self.calls.put(lambda: self.upload_ended(msg))
         threading.Thread(target=work, daemon=True).start()
 
@@ -358,17 +376,18 @@ class DonePage:
             if youtube.published(post.video) or not Path(post.video).exists():
                 continue                                # uploaded meanwhile, or gone: never twice
             self.start_upload(post, playlist_title)
-            self.message = f"{msg}  ·  Next: “{post.title}”"
+            self.message = f"{msg}  ·  " + _("Next: “{title}”").format(title=post.title)
             return self.redraw()
         self.message = msg
         self.redraw()
 
-    def draw_upload(self, p, x0, y, w, what: str = "Uploading to YouTube"):
+    def draw_upload(self, p, x0, y, w, what: str = ""):
         """The upload's bar under the video: percentage, MB sent, speed, time left, and Cancel."""
         frac, msg = self.up_prog
         stopping = self.up_cancel is not None and self.up_cancel.is_set()
         bx1 = x0 + w - 130
-        p.text(x0, y + 4, "Cancelling…" if stopping else f"{what}  {frac * 100:.0f} %", 11, "semi")
+        head = _("Cancelling…") if stopping else f"{what or _('Uploading to YouTube')}  {frac * 100:.0f} %"
+        p.text(x0, y + 4, self.fit(head, 11, "semi", bx1 - x0), 11, "semi")
         p.rect((x0, y + 28, bx1, y + 36), (255, 255, 255, 30))
         p.rect((x0, y + 28, x0 + (bx1 - x0) * max(0.0, min(1.0, frac)), y + 36), (255, 70, 70, 255))
         p.text(x0, y + 44, self.fit(msg, 9, "", bx1 - x0), 9, fill=FAINT)
@@ -376,13 +395,13 @@ class DonePage:
             box = (x0 + w - 110, y + 6, x0 + w, y + 40)
             p.glass(box, 17, tint=(255, 255, 255, 56 if self.hover_key == "upcancel" else 24))
             p.icon(box[0] + 20, y + 23, "close", 9)
-            p.text(box[0] + 36, y + 23, "Cancel", 10, "semi", anchor="w")
+            p.text(box[0] + 36, y + 23, self.fit(_("Cancel"), 10, "semi", box[2] - box[0] - 42), 10, "semi", anchor="w")
             self.hits.append((box, self.cancel_upload, "upcancel"))
 
     def cancel_upload(self):
         if self.up_cancel is not None and not self.up_cancel.is_set():
             self.up_cancel.set()
-            self.message = "Stopping the upload after the piece being sent…"
+            self.message = _("Stopping the upload after the piece being sent…")
             self.redraw()
 
     def toggle_opt(self, key: str):
@@ -391,14 +410,14 @@ class DonePage:
 
     def not_done(self):
         if not self.cleaning:
-            self.message = ("A past render: clean up works on a run in the recordings folder." if self.past_render
-                            else "Render the video in Video Maker first: this step needs the finished file.")
+            self.message = (_("A past render: clean up works on a run in the recordings folder.") if self.past_render
+                            else _("Render the video in Video Maker first: this step needs the finished file."))
             self.redraw()
 
     def open_study(self, video: str):
         """The Phase Study page on the fight; back here, the description is rewritten if phases were saved."""
         self._study_wait = (video, self.phases_saved_at(video, "SUPERSTRING"))
-        self.message = "Back from Phase Study: the description is rewritten if you saved the phases."
+        self.message = _("Back from Phase Study: the description is rewritten if you saved the phases.")
         self.shell.switch("study", video=video, preset="SUPERSTRING", back=True)
 
     def clean_up(self):
@@ -411,19 +430,22 @@ class DonePage:
         trash = [f for k in ("used", "others", "loose") if self.done_opts[k] for f in cleanup.with_sidecars(sets[k])]
         lines = []
         if self.done_opts["move"]:
-            lines.append(f"• Move {Path(video).name} (+ .txt) to {dest}, as “{cleanup.file_name(cleanup.title_of(video))}”")
+            lines.append("• " + _("Move {name} (+ .txt) to {folder}, as “{title}”").format(
+                name=Path(video).name, folder=dest, title=cleanup.file_name(cleanup.title_of(video))))
         if trash:
-            lines.append(f"• Send {len([f for f in trash if f.suffix.lower() in VIDEO_EXT])} takes "
-                         f"({cleanup.fmt_size(cleanup.size_of(trash))}) to the Recycle Bin")
+            n_takes = len([f for f in trash if f.suffix.lower() in VIDEO_EXT])
+            lines.append("• " + ngettext("Send {n} take ({size}) to the Recycle Bin",
+                                         "Send {n} takes ({size}) to the Recycle Bin", n_takes).format(
+                n=n_takes, size=cleanup.fmt_size(cleanup.size_of(trash))))
         if not lines:
-            self.message = "Nothing ticked: nothing to do."
+            self.message = _("Nothing ticked: nothing to do.")
             return self.redraw()
-        msg = "The video is OK and finished?" + chr(10) * 2 + chr(10).join(lines) + chr(10) * 2 + \
-            "The Recycle Bin can restore the takes."
-        if not messagebox.askyesno("It's done?", msg, parent=self):
+        msg = _("The video is OK and finished?") + chr(10) * 2 + chr(10).join(lines) + chr(10) * 2 + \
+            _("The Recycle Bin can restore the takes.")
+        if not messagebox.askyesno(_("It's done?"), msg, parent=self):
             return
         self.cleaning = True
-        self.message = "Cleaning up…"
+        self.message = _("Cleaning up…")
         self.redraw()
         move = self.done_opts["move"]
         run = self.history_run(cols, video)
@@ -435,21 +457,22 @@ class DonePage:
                 if move:
                     moved = cleanup.move_final(video, dest)
                     final = str(moved[0])
-                    report.append(f"Video moved to {short_path(moved[0].parent)}")
+                    report.append(_("Video moved to {folder}").format(folder=short_path(moved[0].parent)))
                 try:
                     best = [f"{f['boss']} {f['score']:,}".replace(",", " ") for f in run["fights"]
                             if isinstance(f.get("score"), int) and history.is_new_best(run["preset"], f["boss"], f["score"])]
                     history.record(video=final, **run)
                     if best:
-                        report.append("★ New best: " + ", ".join(best))
+                        report.append(_("★ New best: {list}").format(list=", ".join(best)))
                 except Exception as e:              # the history is a bonus: never stops the clean-up
-                    report.append(f"⚠ history not saved: {e}")
+                    report.append(_("⚠ history not saved: {error}").format(error=e))
                 done, failed = cleanup.recycle(trash)
                 if done:
-                    report.append(f"{len(done)} files in the Recycle Bin")
+                    report.append(ngettext("{n} file in the Recycle Bin", "{n} files in the Recycle Bin", len(done)).format(n=len(done)))
                 if failed:
-                    report.append(f"⚠ {len(failed)} could not be moved (open in a player?): "
-                                  + ", ".join(f.name for f in failed[:3]))
+                    report.append(ngettext("⚠ {n} could not be moved (open in a player?): {names}",
+                                           "⚠ {n} could not be moved (open in a player?): {names}", len(failed)).format(
+                        n=len(failed), names=", ".join(f.name for f in failed[:3])))
             except Exception as e:
                 report.append(f"⚠ {e}")
             self.calls.put(lambda: self.cleaned("  ·  ".join(report)))
@@ -483,7 +506,7 @@ class DonePage:
                     boss = idf.shown_boss(i)
                     if not boss:
                         names = self.card_fight_names(cols) if names is None else names
-                        boss = names[len(fights)] if len(fights) < len(names) else f"Fight {len(fights) + 1}"
+                        boss = names[len(fights)] if len(fights) < len(names) else _("Fight {n}").format(n=len(fights) + 1)
                     f = {"take": s.chosen, "boss": boss, "score": i.score, "cycles": i.cycles}
                     if f["cycles"] is not None:
                         f["what"] = f"{f['cycles']} cycle{'s' if f['cycles'] != 1 else ''}"
@@ -520,7 +543,7 @@ class DonePage:
             fights = []
             for pl in [pl for pl in places if "►" in pl["label"]] or places:
                 score, cycles = shorts.line_score(pl["label"])
-                fights.append({"take": pl["path"], "boss": shorts.fight_name(pl["label"]) or f"Fight {len(fights) + 1}",
+                fights.append({"take": pl["path"], "boss": shorts.fight_name(pl["label"]) or _("Fight {n}").format(n=len(fights) + 1),
                                "score": score, "cycles": cycles, "what": shorts.what_of(score, cycles),
                                "start": pl["start"], "end": pl["end"]})
         edits = shorts.saved_edits(video) if video else {}
@@ -562,21 +585,21 @@ class DonePage:
         if shorts.per_fight(self.short_cfg()):
             return
         out = shorts.short_path(video)
-        busy = getattr(self, "shorting", "") or ("Uploading the Short…" if self.uploading_of(out) else "")
+        busy = getattr(self, "shorting", "") or (_("Uploading the Short…") if self.uploading_of(out) else "")
         if busy:
             items = [(busy, None, "", "short")]
         elif out.exists():
             done = youtube.published(out)
-            items = [("Short ✓ · open", lambda: os.startfile(out), "play", "short")]
+            items = [(_("Short ✓ · open"), lambda: os.startfile(out), "play", "short")]
             if done:
-                items.append(("Short on YouTube", lambda u=done.get("studio") or done.get("url"): os.startfile(u),
+                items.append((_("Short on YouTube"), lambda u=done.get("studio") or done.get("url"): os.startfile(u),
                               "check", "short_yt"))
             elif self.queued_of(out):
-                items.append(("Short queued · unqueue", lambda: self.unqueue(out), "clock", "short_yt"))
+                items.append((_("Short queued · unqueue"), lambda: self.unqueue(out), "clock", "short_yt"))
             else:
-                items.append(("Publish Short", lambda: self.open_publish(str(out), project), "play", "short_yt"))
+                items.append((_("Publish Short"), lambda: self.open_publish(str(out), project), "play", "short_yt"))
         else:
-            items = [("Make a Short", lambda: self.make_short(video, cols), "add", "short")]
+            items = [(_("Make a Short"), lambda: self.make_short(video, cols), "add", "short")]
         for label, fn, icon, key in items:
             bw = (56 if icon else 32) + p.tw(label, 10, "semi")
             if x + bw > x1:
@@ -593,24 +616,25 @@ class DonePage:
     def make_short(self, video: str, cols):
         take, boss, score = self.short_source(cols)
         if not take or not Path(take).exists():
-            self.message = "⚠ No fight take to make a Short from (the takes were cleaned up?)."
+            self.message = _("⚠ No fight take to make a Short from (the takes were cleaned up?).")
             return self.redraw()
         seconds = self.book.short(self.preset()).get("seconds", shorts.DEFAULT_SECONDS)
         title = cleanup.title_of(video)
-        self.shorting = "Short… 0 %"
-        self.message = f"Making a {seconds:g} s Short from the end of {Path(take).name}…"
+        self.shorting = _("Short… {percent} %").format(percent=0)
+        self.message = _("Making a {seconds} s Short from the end of {name}…").format(seconds=f"{seconds:g}", name=Path(take).name)
         self.redraw()
 
         def progress(frac):
-            self.calls.put(lambda: (setattr(self, "shorting", f"Short… {frac * 100:.0f} %"), self.redraw_later()))
+            self.calls.put(lambda: (setattr(self, "shorting", _("Short… {percent} %").format(percent=f"{frac * 100:.0f}")),
+                                    self.redraw_later()))
 
         def work():
             try:
                 out = shorts.make_short(take, shorts.short_path(video), title, boss, score, seconds, progress)
                 shorts.write_txt(video, out)
-                msg = f"Short ready: {out.name} (Publish Short uploads it; YouTube files it under Shorts)."
+                msg = _("Short ready: {name} (Publish Short uploads it; YouTube files it under Shorts).").format(name=out.name)
             except Exception as e:
-                msg = f"⚠ Short failed: {e}"
+                msg = _("⚠ Short failed: {error}").format(error=e)
             self.calls.put(lambda: (setattr(self, "shorting", ""), setattr(self, "message", msg), self.redraw()))
         threading.Thread(target=work, daemon=True).start()
 
@@ -622,10 +646,10 @@ class DonePage:
             return y
         outs = [shorts.short_path(video, n) for n in range(1, len(fights) + 1)]
         busy = getattr(self, "shorting", "") or next(
-            (f"Uploading Short {n}…" for n, o in enumerate(outs, 1) if self.uploading_of(o)), "")
+            (_("Uploading Short {n}…").format(n=n) for n, o in enumerate(outs, 1) if self.uploading_of(o)), "")
         x, x1 = x0, x0 + w
         missing = [n for n, o in enumerate(outs, 1) if not o.exists()]
-        label = busy or (("Make the Shorts" if len(missing) == len(outs) else f"Make {len(missing)} more")
+        label = busy or ((_("Make the Shorts") if len(missing) == len(outs) else _("Make {n} more").format(n=len(missing)))
                          if missing else "")
         if label:
             bw = (32 if busy else 56) + p.tw(label, 10, "semi")
@@ -679,14 +703,15 @@ class DonePage:
             if out.exists():
                 continue
             if (not f["take"] or not Path(f["take"]).exists()) and f.get("end") is None:
-                self.message = f"⚠ Fight {n}'s take is gone (cleaned up?): no Short for {f['boss']}."
+                self.message = _("⚠ Fight {n}'s take is gone (cleaned up?): no Short for {boss}.").format(n=n, boss=f["boss"])
                 continue
             todo.append((n, f, out, f.get("title") or shorts.fight_title(cfg, *self.short_values(project, f, n))))
         if not todo:
             return self.redraw()
         seconds = cfg.get("seconds", shorts.DEFAULT_SECONDS)
-        self.shorting = "Shorts… 0 %"
-        self.message = f"Making {len(todo)} Short{'s' * (len(todo) > 1)} of {seconds:g} s, one per fight…"
+        self.shorting = _("Shorts… {percent} %").format(percent=0)
+        self.message = ngettext("Making {n} Short of {seconds} s, one per fight…", "Making {n} Shorts of {seconds} s, one per fight…",
+                                len(todo)).format(n=len(todo), seconds=f"{seconds:g}")
         self.redraw()
 
         def work():
@@ -694,7 +719,8 @@ class DonePage:
             for k, (n, f, out, title) in enumerate(todo):
                 def progress(frac, k=k):
                     pc = (k + frac) / len(todo) * 100
-                    self.calls.put(lambda: (setattr(self, "shorting", f"Short {k + 1}/{len(todo)}… {pc:.0f} %"),
+                    self.calls.put(lambda: (setattr(self, "shorting", _("Short {k}/{total}… {percent} %").format(
+                        k=k + 1, total=len(todo), percent=f"{pc:.0f}")),
                                             self.redraw_later()))
                 try:
                     if f["take"] and Path(f["take"]).exists():
@@ -707,7 +733,8 @@ class DonePage:
                     made += 1
                 except Exception as e:
                     errs.append(f"{f['boss']}: {e}")
-            msg = (f"{made} Short{'s' * (made != 1)} ready, one per fight (each has its own Publish button)."
+            msg = (ngettext("{n} Short ready, one per fight (each has its own Publish button).",
+                            "{n} Shorts ready, one per fight (each has its own Publish button).", made).format(n=made)
                    + (f"  ⚠ {'; '.join(errs)}" if errs else ""))
             self.calls.put(lambda: (setattr(self, "shorting", ""), setattr(self, "message", msg), self.redraw()))
         threading.Thread(target=work, daemon=True).start()
@@ -725,74 +752,78 @@ class DonePage:
         if not out.exists():                            # not made yet: Make the Shorts (with any saved edit)
             return
         if self.uploading_of(out):
-            self.message = "This Short is uploading: edit it once the upload is done."
+            self.message = _("This Short is uploading: edit it once the upload is done.")
             return self.redraw()
         auto = lambda boss: shorts.fight_title(cfg, *self.short_values(project, {**f, "boss": boss}, n))
         title0 = f.get("title") or auto(f["boss"])
         take_ok = bool(f.get("take")) and Path(f["take"]).exists()
         place = f.get("end") is not None
         data = {"boss": f["boss"], "what": f.get("what", ""), "title": title0}
-        fields = [sh.Field("boss", "Name on the Short", "text", 520),
-                  sh.Field("what", "Score (yellow pill)", "text", 200, hint="empty: no pill"),
-                  sh.Field("title", "Title", "text", 620)]
-        KEEP, AGAIN = "Keep this Short's own description", "Again from the video's description"
+        fields = [sh.Field("boss", _("Name on the Short"), "text", 520),
+                  sh.Field("what", _("Score (yellow pill)"), "text", 200, hint=_("empty: no pill")),
+                  sh.Field("title", _("Title"), "text", 620)]
+        KEEP, AGAIN = _("Keep this Short's own description"), _("Again from the video's description")
         if out.with_suffix(".txt").exists():
             data["text"] = KEEP
-            fields.append(sh.Field("text", "Description (.txt)", "choice", 330, (KEEP, AGAIN)))
-        TAKE, VIDEO = "Its take (the recording)", f"The finished video ({Path(video).name})"
+            fields.append(sh.Field("text", _("Description (.txt)"), "choice", 330, (KEEP, AGAIN)))
+        TAKE, VIDEO = _("Its take (the recording)"), _("The finished video ({name})").format(name=Path(video).name)
         if take_ok and place:
             data["source"] = TAKE
-            fields.append(sh.Field("source", "Cut from", "choice", 330, (TAKE, VIDEO)))
-        src = (f"from its take {Path(f['take']).name}" if take_ok else
-               f"from {Path(video).name} at {int(f['start'] // 60)}:{int(f['start'] % 60):02d}–"
-               f"{int(f['end'] // 60)}:{int(f['end'] % 60):02d} (the take is gone)" if place else "")
+            fields.append(sh.Field("source", _("Cut from"), "choice", 330, (TAKE, VIDEO)))
+        src = (_("from its take {name}").format(name=Path(f["take"]).name) if take_ok else
+               _("from {name} at {start}–{end} (the take is gone)").format(
+                   name=Path(video).name, start=f"{int(f['start'] // 60)}:{int(f['start'] % 60):02d}",
+                   end=f"{int(f['end'] // 60)}:{int(f['end'] % 60):02d}") if place else "")
         if not src:
-            self.message = f"⚠ Short {n} can't be made again: its take is gone and {Path(video).name}'s description " \
-                           "has no chapters to find the fight in."
+            self.message = _("⚠ Short {n} can't be made again: its take is gone and {name}'s description "
+                             "has no chapters to find the fight in.").format(n=n, name=Path(video).name)
             return self.redraw()
         yt = youtube.published(out)
-        sub = (f"Made again {src}; the old file goes to the Recycle Bin. "
-               + ("⚠ Already on YouTube: that copy keeps the old version (replace it in YouTube Studio); "
-                  "it is never uploaded twice." if yt else "Publish uploads the new one."))
+        sub = (_("Made again {src}; the old file goes to the Recycle Bin. ⚠ Already on YouTube: that copy keeps the old "
+                 "version (replace it in YouTube Studio); it is never uploaded twice.") if yt
+               else _("Made again {src}; the old file goes to the Recycle Bin. Publish uploads the new one.")
+               ).format(src=src)
 
         def save():
             boss = " ".join((data.get("boss") or "").split())
             if not boss:
-                raise ValueError("The name can't be empty.")
+                raise ValueError(_("The name can't be empty."))
             title = " ".join((data.get("title") or "").split())
             if not title or (title == title0 and boss != f["boss"]):    # the title follows the new name
                 saved = f.get("title") and f["boss"] and f["boss"] in title0
                 title = shorts.clamp_title(title0.replace(f["boss"], boss)) if saved else auto(boss)
             if len(title) > shorts.TITLE_MAX:
-                raise ValueError(f"The title is {len(title)} characters: YouTube takes {shorts.TITLE_MAX} at most.")
+                raise ValueError(_("The title is {n} characters: YouTube takes {max} at most.").format(
+                    n=len(title), max=shorts.TITLE_MAX))
             what = " ".join((data.get("what") or "").split())
             self.remake_short(video, n, {**f, "boss": boss, "what": what}, title,
                               from_take=data.get("source", TAKE) == TAKE, keep_text=data.get("text", KEEP) == KEEP)
             self.sheet.saved_msg = self.message
-        self.sheet = sh.Sheet(f"Short {n}: {f['boss']}", sub, [sh.Form("This Short", data, fields)], save,
-                              save_label="Remake")
+        self.sheet = sh.Sheet(_("Short {n}: {boss}").format(n=n, boss=f["boss"]), sub,
+                              [sh.Form(_("This Short"), data, fields)], save, save_label=_("Remake"))
         self.redraw()
 
     def remake_short(self, video: str, n: int, f: dict, title: str, from_take: bool = True, keep_text: bool = True):
         """Make per-fight Short n again in the background (shorts.remake), its progress on the Shorts row."""
         seconds = self.short_cfg().get("seconds", shorts.DEFAULT_SECONDS)
         take_ok = from_take and bool(f.get("take")) and Path(f["take"]).exists()
-        self.shorting = f"Short {n}… 0 %"
-        self.message = (f"Making Short {n} again ({f['boss']}) from "
-                        + (Path(f["take"]).name if take_ok else Path(video).name) + "…")
+        self.shorting = _("Short {n}… {percent} %").format(n=n, percent=0)
+        self.message = _("Making Short {n} again ({boss}) from {name}…").format(
+            n=n, boss=f["boss"], name=Path(f["take"]).name if take_ok else Path(video).name)
         self.redraw()
 
         def progress(frac):
-            self.calls.put(lambda: (setattr(self, "shorting", f"Short {n}… {frac * 100:.0f} %"), self.redraw_later()))
+            self.calls.put(lambda: (setattr(self, "shorting", _("Short {n}… {percent} %").format(
+                n=n, percent=f"{frac * 100:.0f}")), self.redraw_later()))
 
         def work():
             try:
                 out = shorts.remake(video, n, f, title, seconds, from_take, keep_text, progress)
-                msg = (f"Short {n} made again: {out.name} (the old one is in the Recycle Bin)."
-                       + ("  On YouTube the old version stays: replace it in YouTube Studio." if youtube.published(out)
-                          else ""))
+                msg = _("Short {n} made again: {name} (the old one is in the Recycle Bin).").format(n=n, name=out.name)
+                if youtube.published(out):
+                    msg += "  " + _("On YouTube the old version stays: replace it in YouTube Studio.")
             except Exception as e:
-                msg = f"⚠ Short {n} not made again: {e}"
+                msg = _("⚠ Short {n} not made again: {error}").format(n=n, error=e)
             self.calls.put(lambda: (setattr(self, "shorting", ""), setattr(self, "message", msg), self.redraw()))
         threading.Thread(target=work, daemon=True).start()
 
@@ -816,7 +847,7 @@ class DonePage:
         self.project_path, self.card_out, self.draft_key = "", "", None
         self.choices.clear()
         self.scan()
-        self.message = report or "Done."
+        self.message = report or _("Done.")
         self.redraw()
 
 
@@ -827,7 +858,7 @@ class PublishDialog(tk.Toplevel):
     def __init__(self, app: Recordings, video: str, project: str):
         super().__init__(app)
         self.app, self.video = app, video
-        self.title("Publish on YouTube")
+        self.title(_("Publish on YouTube"))
         self.configure(bg=self.BG)
         self.transient(app.winfo_toplevel())
         k = app.k
@@ -854,26 +885,26 @@ class PublishDialog(tk.Toplevel):
 
         self.account = tk.Label(self, bg=self.BG, fg=DIM, font=f, anchor="w", justify="left", wraplength=int(720 * k))
         self.account.pack(fill="x", padx=int(18 * k), pady=(int(14 * k), 0))
-        label("TITLE")
+        label(_("TITLE"))
         self.e_title = entry(self.post.title)
         row = tk.Frame(self, bg=self.BG)
         row.pack(fill="x", **pad)
-        for i, (lab, attr) in enumerate((("VISIBILITY", "vis"), ("GOES PUBLIC AT (optional, your time)", "when"))):
+        for i, (lab, attr) in enumerate(((_("VISIBILITY"), "vis"), (_("GOES PUBLIC AT (optional, your time)"), "when"))):
             col = tk.Frame(row, bg=self.BG)
             col.pack(side="left", fill="x", expand=i == 1, padx=(0 if i == 0 else int(14 * k), 0))
             tk.Label(col, text=lab, bg=self.BG, fg=GOLD_HEX, font=(UI_SEMI, 9), anchor="w").pack(fill="x")
             if attr == "vis":
-                self.vis = ttk.Combobox(col, values=["private", "unlisted", "public"], state="readonly", width=12)
-                self.vis.set("private")
+                self.vis = ttk.Combobox(col, values=[privacy_name(v) for v in PRIVACY], state="readonly", width=12)
+                self.vis.current(0)
                 self.vis.pack(anchor="w", pady=(int(4 * k), 0))
             else:
                 from studio.datepick import DateTimePicker
                 picks = self.time_picks()
-                first = next((v for _, v in picks if v), "")
+                first = next((v for _t, v in picks if v), "")
                 from datetime import datetime
                 self.when = DateTimePicker(col, self.BG, self.FIELD, self.LINE, WHITE, YELLOW_HEX, YELLOW_INK, f,
                                            datetime.strptime(first, "%Y-%m-%d %H:%M") if first else datetime.now(),
-                                           empty_label="Now (no schedule)")
+                                           empty_label=_("Now (no schedule)"))
                 self.when.pack(anchor="w", pady=(int(4 * k), 0))
                 picks = tk.Frame(col, bg=self.BG)
                 picks.pack(fill="x", pady=(int(4 * k), 0))
@@ -882,21 +913,22 @@ class PublishDialog(tk.Toplevel):
                               activebackground=self.LINE, activeforeground=WHITE, cursor="hand2",
                               command=lambda v=value: (self.when.delete(0, "end"), self.when.insert(0, v))
                               ).pack(side="left", padx=(0, int(6 * k)))
-        label("PLAYLIST")
-        self.pl = ttk.Combobox(self, values=["(none)"], state="readonly")
-        self.pl.set("(none)")
+        label(_("PLAYLIST"))
+        self.none = _("(none)")
+        self.pl = ttk.Combobox(self, values=[self.none], state="readonly")
+        self.pl.set(self.none)
         self.pl.pack(fill="x", padx=int(18 * k), pady=(int(4 * k), 0))
-        label("THUMBNAIL")
+        label(_("THUMBNAIL"))
         trow = tk.Frame(self, bg=self.BG)
         trow.pack(fill="x", padx=int(18 * k), pady=(int(4 * k), 0))
-        self.thumb_lbl = tk.Label(trow, text=Path(self.post.thumbnail).name or "(none: YouTube picks a frame)",
+        self.thumb_lbl = tk.Label(trow, text=Path(self.post.thumbnail).name or _("(none: YouTube picks a frame)"),
                                   bg=self.BG, fg=DIM, font=f, anchor="w")
         self.thumb_lbl.pack(side="left", fill="x", expand=True)
-        tk.Button(trow, text="Change…", command=self.pick_thumb, bg=self.FIELD, fg=WHITE, relief="flat",
+        tk.Button(trow, text=_("Change…"), command=self.pick_thumb, bg=self.FIELD, fg=WHITE, relief="flat",
                   activebackground=self.LINE, activeforeground=WHITE, font=f).pack(side="right")
-        label(f"TAGS ({len(self.post.tags)})")
+        label(_("TAGS ({n})").format(n=len(self.post.tags)))
         self.e_tags = entry(", ".join(self.post.tags))
-        label("DESCRIPTION")
+        label(_("DESCRIPTION"))
         self.desc = tk.Text(self, bg=self.FIELD, fg=WHITE, insertbackground=WHITE, relief="flat", font=(UI, 9),
                             height=9, wrap="word", highlightthickness=1, highlightbackground=self.LINE)
         self.desc.insert("1.0", self.post.description)
@@ -906,10 +938,10 @@ class PublishDialog(tk.Toplevel):
         self.note.pack(fill="x", padx=int(18 * k), pady=(int(8 * k), 0))
         bar = tk.Frame(self, bg=self.BG)
         bar.pack(fill="x", padx=int(18 * k), pady=int(14 * k))
-        self.go = tk.Button(bar, text="  Upload  ", command=self.upload, bg=YELLOW_HEX, fg=YELLOW_INK, relief="flat",
+        self.go = tk.Button(bar, text="  " + _("Upload") + "  ", command=self.upload, bg=YELLOW_HEX, fg=YELLOW_INK, relief="flat",
                             activebackground="#ffec80", font=(UI_SEMI, 11), state="disabled")
         self.go.pack(side="right")
-        tk.Button(bar, text="Cancel", command=self.destroy, bg=self.FIELD, fg=WHITE, relief="flat",
+        tk.Button(bar, text=_("Cancel"), command=self.destroy, bg=self.FIELD, fg=WHITE, relief="flat",
                   activebackground=self.LINE, activeforeground=WHITE, font=f).pack(side="right", padx=int(10 * k))
         self.bind("<Escape>", lambda e: self.destroy())
         self.connect()
@@ -917,13 +949,13 @@ class PublishDialog(tk.Toplevel):
     # -- account
     def connect(self):
         if not youtube.ready():
-            self.account.configure(text="⚠ Not set up yet: put client_secret.json in the youtube folder "
-                                        "(README → Publish on YouTube), then open this again.", fg="#ff9f9f")
-            self.note.configure(text=f"Folder: {youtube.YT_DIR}")
+            self.account.configure(text=_("⚠ Not set up yet: put client_secret.json in the youtube folder "
+                                          "(README → Publish on YouTube), then open this again."), fg="#ff9f9f")
+            self.note.configure(text=_("Folder: {folder}").format(folder=youtube.YT_DIR))
             youtube.YT_DIR.mkdir(parents=True, exist_ok=True)
             return
-        self.account.configure(text="Signing in to YouTube… (a browser tab opens the first time)" if not youtube.signed_in()
-                               else "Connecting to YouTube…")
+        self.account.configure(text=_("Signing in to YouTube… (a browser tab opens the first time)")
+                               if not youtube.signed_in() else _("Connecting to YouTube…"))
         q = self.app.calls
 
         def work():
@@ -937,23 +969,24 @@ class PublishDialog(tk.Toplevel):
 
     def signin_failed(self, e):
         if self.winfo_exists():
-            self.account.configure(text=f"⚠ Sign-in failed: {youtube._reason(e) if hasattr(e, 'content') else e}",
+            self.account.configure(text=_("⚠ Sign-in failed: {error}").format(
+                error=youtube._reason(e) if hasattr(e, "content") else e),
                                    fg="#ff9f9f")
 
     def connected(self, name, lists):
         if not self.winfo_exists():
             return
         self.lists = lists
-        self.account.configure(text=f"Posting on: {name}", fg=WHITE)
-        self.pl.configure(values=["(none)"] + [t for _, t in lists])
+        self.account.configure(text=_("Posting on: {name}").format(name=name), fg=WHITE)
+        self.pl.configure(values=[self.none] + [t for _i, t in lists])
         want = self.app.cfg.data.get("youtube_playlists", {}).get(self.preset)
-        self.pl.set(next((t for i, t in lists if i == want), "(none)"))
-        self.note.configure(text="Uploads from your own Google project stay private until you switch them in "
-                                 "YouTube Studio (or schedule them there), unless the project has been audited by Google.")
+        self.pl.set(next((t for i, t in lists if i == want), self.none))
+        self.note.configure(text=_("Uploads from your own Google project stay private until you switch them in "
+                                   "YouTube Studio (or schedule them there), unless the project has been audited by Google."))
         self.go.configure(state="normal")
 
     def pick_thumb(self):
-        f = filedialog.askopenfilename(parent=self, title="Thumbnail", filetypes=[("Pictures", "*.png *.jpg *.jpeg")],
+        f = filedialog.askopenfilename(parent=self, title=_("Thumbnail"), filetypes=[(_("Pictures"), "*.png *.jpg *.jpeg")],
                                        initialdir=str(Path(self.app.cfg.card_folder)))
         if f:
             self.post.thumbnail = f
@@ -970,13 +1003,13 @@ class PublishDialog(tk.Toplevel):
             h, m = 18, 0
         now = datetime.now()
         at = lambda d: d.replace(hour=h, minute=m, second=0, microsecond=0)
-        out = [("Now", "")]
+        out = [(_("Now"), "")]
         if at(now) > now + timedelta(minutes=20):
-            out.append((f"Today {hour}", at(now).strftime("%Y-%m-%d %H:%M")))
-        out.append((f"Tomorrow {hour}", at(now + timedelta(days=1)).strftime("%Y-%m-%d %H:%M")))
+            out.append((_("Today {hour}").format(hour=hour), at(now).strftime("%Y-%m-%d %H:%M")))
+        out.append((_("Tomorrow {hour}").format(hour=hour), at(now + timedelta(days=1)).strftime("%Y-%m-%d %H:%M")))
         sat = now + timedelta(days=(5 - now.weekday()) % 7 or 7)
         if (sat - now).days > 1:
-            out.append((f"Saturday {hour}", at(sat).strftime("%Y-%m-%d %H:%M")))
+            out.append((_("Saturday {hour}").format(hour=hour), at(sat).strftime("%Y-%m-%d %H:%M")))
         return out
 
     def upload(self):
@@ -985,7 +1018,7 @@ class PublishDialog(tk.Toplevel):
         p.title = youtube.clean_title(self.e_title.get())
         p.description = youtube.clean_description(self.desc.get("1.0", "end").strip())
         p.tags = youtube.fit_tags([t.strip() for t in self.e_tags.get().split(",") if t.strip()])
-        p.privacy = self.vis.get()
+        p.privacy = list(PRIVACY)[self.vis.current()]
         when = self.when.get().strip()
         if when:
             try:
@@ -994,18 +1027,20 @@ class PublishDialog(tk.Toplevel):
                 self.app.cfg.data["publish_hour"] = local.strftime("%H:%M")     # the next picks use this hour
                 self.app.cfg.save()
             except ValueError:
-                self.note.configure(text="⚠ Pick a date and a time", fg="#ff9f9f")
+                self.note.configure(text=_("⚠ Pick a date and a time"), fg="#ff9f9f")
                 return
             if local <= datetime.now().astimezone():
-                self.note.configure(text="⚠ That time has passed: pick a later one, or Now", fg="#ff9f9f")
+                self.note.configure(text=_("⚠ That time has passed: pick a later one, or Now"), fg="#ff9f9f")
                 return
         title = self.pl.get()
         p.playlist = next((i for i, t in self.lists if t == title), "")
         if p.playlist:
             self.app.cfg.data.setdefault("youtube_playlists", {})[self.preset] = p.playlist
             self.app.cfg.save()
-        if not messagebox.askyesno("Publish on YouTube", f"Upload “{p.title}” to YouTube as {p.privacy}"
-                                   + (f", going public {when}" if when else "") + "?", parent=self):
+        ask = (_("Upload “{title}” to YouTube as {privacy}, going public {when}?").format(
+                   title=p.title, privacy=privacy_name(p.privacy), when=when) if when
+               else _("Upload “{title}” to YouTube as {privacy}?").format(title=p.title, privacy=privacy_name(p.privacy)))
+        if not messagebox.askyesno(_("Publish on YouTube"), ask, parent=self):
             return
         self.destroy()
-        self.app.start_upload(p, "" if title == "(none)" else title)
+        self.app.start_upload(p, "" if title == self.none else title)

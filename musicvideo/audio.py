@@ -13,6 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
+from studio.i18n import _
+
 from . import CACHE
 
 SR = 22050
@@ -95,11 +97,11 @@ def analyze(path: str | Path, progress=None) -> Song:
             pass
     import librosa
     if progress:
-        progress("Reading the song…")
+        progress(_("Reading the song…"))
     y = decode(path)
     duration = len(y) / SR
     if progress:
-        progress("Finding the beats…")
+        progress(_("Finding the beats…"))
     onset = librosa.onset.onset_strength(y=y, sr=SR, hop_length=HOP)
     tempo, frames = librosa.beat.beat_track(onset_envelope=onset, sr=SR, hop_length=HOP, trim=False)
     tempo = float(np.atleast_1d(tempo)[0])
@@ -112,7 +114,7 @@ def analyze(path: str | Path, progress=None) -> Song:
     else:
         downbeats = beats
     if progress:
-        progress("Measuring loudness…")
+        progress(_("Measuring loudness…"))
     step = int(SR * Song.STEP)
     n = len(y) // step
     frames_y = y[:n * step].reshape(n, step)

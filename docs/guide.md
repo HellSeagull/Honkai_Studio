@@ -19,7 +19,7 @@ folders), so changing mode slides the new one in at once.
 - **Music Video**: a song + a list of videos → a video cut on the beat, with a circle visualizer and lyrics. See [Music Video](#-music-video).
 - **Library**: the pictures the cards use (characters, bosses, weapons, stigmata…), per game. See [Library](#library).
 - **Score History**: your score on each boss, video after video, per preset. See [Score History](#-score-history).
-- **Settings** (gear, under a line): the backdrop of every mode (see [Background](#background)), **Folders**, the
+- **Settings** (gear, under a line): the backdrop of every mode (see [Background](#background)), the interface **Language**, **Folders**, the
   **Recorder**'s hotkeys / games / detected screen and encoder, and **Setup** (the first-run steps).
 - **Also open**: the **Recorder** (`Recorder\`, tray app, Alt+F10 saves by default) stays its own program; the switcher starts it.
 
@@ -117,6 +117,9 @@ then fitted to cover it, and saved as `icons\background.jpg`. **Brightness of th
 again). **No picture** uses the violet night sky (Video Maker: a frame of the best fight in your recordings).
 
 ### Settings › Folders, Presets, Recorder, Setup
+- **Language**: the language of the app's pages, buttons and messages (English, Français, any `lang/*.json`). **Automatic**
+  follows the Windows display language when there is a translation for it. A change shows at once; your own titles,
+  descriptions and tags are never translated. Saved as `"language"` in `user_settings.json`.
 - **Folders**: every folder the app saves into or reads (recordings, cards, renders, finished videos, music library,
   cut-outs, Star Rail cards, the game folders, GIMP 3): **Change…**, **Open**, **Default**.
 - **Presets**: each preset's video title, Short title, second line, tags and timecode lines, with a live preview

@@ -27,6 +27,7 @@ from .look import (APP_DIR, DIM, FAINT, GOLD, GOLD_HEX, SIDE_W, SIDEBAR, UI, UI_
                    set_app_id, style_window, wallpaper, wall_key)
 
 from studio.canvaspage import CanvasPage
+from studio.i18n import _, N_, ngettext
 from studio.switcher import draw_switch
 
 try:
@@ -37,7 +38,7 @@ except Exception:                         # drag and drop is a bonus: + and Ctrl
 SETTINGS_FILE = APP_DIR / "user_settings.json"
 PASTE_DIR = APP_DIR / "pasted"
 PREVIEW_SIDE = 1400
-STEPS = [("cut", "Cut-out"), ("done", "Results")]
+STEPS = [("cut", N_("Cut-out")), ("done", N_("Results"))]
 ROW_H = 72
 RED = "#ff8f8f"
 PREVIEW_BGS = {"checker": None, "dark": (18, 16, 30), "light": (236, 236, 240), "green": (0, 177, 64)}
@@ -60,7 +61,7 @@ def short_path(p) -> str:
 
 
 def human_size(n: int) -> str:
-    return f"{n / 1e6:.1f} MB" if n >= 1e6 else f"{n / 1e3:.0f} KB"
+    return _("{size} MB").format(size=f"{n / 1e6:.1f}") if n >= 1e6 else _("{size} KB").format(size=f"{n / 1e3:.0f}")
 
 
 class App(CanvasPage, tk.Frame):
@@ -82,7 +83,7 @@ class App(CanvasPage, tk.Frame):
         self.items: list[Item] = []
         self.sel = -1
         self.page = "cut"
-        self.message = "Drop pictures on the window, click + to add them, or paste one with Ctrl+V."
+        self.message = ""                     # empty = the first-run hint (translated where drawn)
         self.hits: list = []
         self.hover_key = None
         self.jobs: queue.Queue = queue.Queue()        # window -> cut-out worker
@@ -176,17 +177,17 @@ class App(CanvasPage, tk.Frame):
                     new.append(it)
                     self.thumb_jobs.put(it)
         if new:
-            self.message = f"{len(new)} picture{'s' if len(new) > 1 else ''} added." + \
-                ("" if self.models[0].key != up.LANCZOS_KEY else " No AI upscaler found: Lanczos is used.")
+            self.message = ngettext("{n} picture added.", "{n} pictures added.", len(new)).format(n=len(new)) + \
+                ("" if self.models[0].key != up.LANCZOS_KEY else " " + _("No AI upscaler found: Lanczos is used."))
             self.page = "cut"
             self.select(self.items.index(new[0]))
         else:
-            self.message = "No new pictures (PNG, JPG, WebP, BMP, TIFF)."
+            self.message = _("No new pictures (PNG, JPG, WebP, BMP, TIFF).")
             self.redraw()
 
     def add_dialog(self):
-        files = filedialog.askopenfilenames(parent=self, title="Add pictures", filetypes=[
-            ("Pictures", " ".join(f"*{e}" for e in sorted(E.IMAGE_EXT))), ("All files", "*.*")])
+        files = filedialog.askopenfilenames(parent=self, title=_("Add pictures"), filetypes=[
+            (_("Pictures"), " ".join(f"*{e}" for e in sorted(E.IMAGE_EXT))), (_("All files"), "*.*")])
         if files:
             self.add_files(files)
 
@@ -205,7 +206,7 @@ class App(CanvasPage, tk.Frame):
             f = PASTE_DIR / time.strftime("pasted_%Y%m%d_%H%M%S.png")
             got.save(f)
             return self.add_files([f])
-        self.message = "Nothing to paste: copy a picture (or picture files) first."
+        self.message = _("Nothing to paste: copy a picture (or picture files) first.")
         self.redraw()
 
     def thumb_worker(self):
@@ -221,7 +222,7 @@ class App(CanvasPage, tk.Frame):
                 im.thumbnail((256, 256), Image.LANCZOS)
                 it.thumb = im
             except Exception as e:
-                it.state, it.status = "error", f"can't open: {e}"
+                it.state, it.status = "error", _("can't open: {error}").format(error=e)
             self.calls.put(self.redraw_later)
 
     # ------------------------------------------------------------ list
@@ -276,7 +277,7 @@ class App(CanvasPage, tk.Frame):
         self.prev_busy = True
         self.prev_error = ""
         if s.mode in E.AI_MODELS and not self.masker.model_ready(E.AI_MODELS[s.mode][1]):
-            self.message = "Downloading the AI model (once, up to 1 GB)…"
+            self.message = _("Downloading the AI model (once, up to 1 GB)…")
         if self._prev_job:
             self.after_cancel(self._prev_job)
         self._prev_job = self.after(140, lambda: self.jobs.put(("preview", gen, it.path, s, it.key, sig)))
@@ -290,8 +291,8 @@ class App(CanvasPage, tk.Frame):
         if self.masker.cpu_note:
             self.message = self.masker.cpu_note
             self.masker.cpu_note = ""
-        elif self.message.startswith("Downloading"):
-            self.message = "AI model ready."
+        elif self.message == _("Downloading the AI model (once, up to 1 GB)…"):
+            self.message = _("AI model ready.")
         self.redraw()
 
     def preview_failed(self, gen, err):
@@ -300,7 +301,7 @@ class App(CanvasPage, tk.Frame):
         self.prev_busy = False
         self.prev = None
         self.prev_error = str(err)
-        self.message = f"Preview failed: {err}"
+        self.message = _("Preview failed: {error}").format(error=err)
         self.redraw()
 
     def worker(self):
@@ -308,7 +309,7 @@ class App(CanvasPage, tk.Frame):
         while True:
             job = self.jobs.get()
             if job[0] == "preview":
-                _, gen, path, s, key, sig = job
+                _op, gen, path, s, key, sig = job
                 if gen != self.prev_gen:
                     continue
                 try:
@@ -332,7 +333,7 @@ class App(CanvasPage, tk.Frame):
             return
         todo = [i for i in self.items if i.state != "error" or i.size]
         if not todo:
-            self.message = "Add pictures first."
+            self.message = _("Add pictures first.")
             return self.redraw()
         s = E.Settings.from_dict(self.s.to_dict())
         s.out_dir = str(self.out_dir())
@@ -340,8 +341,8 @@ class App(CanvasPage, tk.Frame):
             it.state, it.status = "ready", "waiting…"
         self.busy = True
         self.cancel.clear()
-        self.progress = (0.0, "Starting…")
-        self.message = f"Making {len(todo)} cut-out{'s' if len(todo) > 1 else ''}…"
+        self.progress = (0.0, _("Starting…"))
+        self.message = ngettext("Making {n} cut-out…", "Making {n} cut-outs…", len(todo)).format(n=len(todo))
         self.jobs.put(("batch", todo, s))
         self.redraw()
 
@@ -353,18 +354,18 @@ class App(CanvasPage, tk.Frame):
 
             def say(m, it=it, i=i):
                 self.calls.put(lambda: self.batch_status(it, "busy", m, i / n, f"{i + 1} / {n} · {Path(it.path).name} · {m}"))
-            say("starting…")
+            say(_("starting…"))
             try:
                 r = E.process(it.path, s, self.masker, self.models, it.key, say=say, cancel=self.cancel.is_set)
                 done += 1
-                txt = f"done · {r.size[0]} × {r.size[1]} · {r.seconds:.0f} s"
+                txt = _("done · {w} × {h} · {secs} s").format(w=r.size[0], h=r.size[1], secs=f"{r.seconds:.0f}")
                 self.calls.put(lambda it=it, r=r, txt=txt: (setattr(it, "result", r.path),
                                                              self.batch_status(it, "done", txt, (i + 1) / n, txt)))
             except InterruptedError:
-                self.calls.put(lambda it=it: self.batch_status(it, "ready", "cancelled", i / n, "Cancelled"))
+                self.calls.put(lambda it=it: self.batch_status(it, "ready", _("cancelled"), i / n, _("Cancelled")))
                 break
             except Exception as e:
-                self.calls.put(lambda it=it, e=e: self.batch_status(it, "error", f"failed: {e}", (i + 1) / n, str(e)))
+                self.calls.put(lambda it=it, e=e: self.batch_status(it, "error", _("failed: {error}").format(error=e), (i + 1) / n, str(e)))
         self.calls.put(lambda: self.batch_done(done, n, time.time() - t0))
 
     def batch_status(self, it: Item, state, status, frac, line):
@@ -380,16 +381,18 @@ class App(CanvasPage, tk.Frame):
                 it.state, it.status = "ready", "ready"
         note = self.masker.cpu_note
         self.masker.cpu_note = ""
-        self.message = (f"Cancelled: {done} of {n} made." if cancelled else
-                        f"Done: {done} of {n} cut-out{'s' if n > 1 else ''} in {secs:.0f} s, saved in "
-                        f"{short_path(self.out_dir())}. See them in Results.") + (f"  {note}" if note else "")
+        self.message = (_("Cancelled: {done} of {n} made.").format(done=done, n=n) if cancelled else
+                        ngettext("Done: {done} of {n} cut-out in {secs} s, saved in {folder}. See them in Results.",
+                                 "Done: {done} of {n} cut-outs in {secs} s, saved in {folder}. See them in Results.",
+                                 n).format(done=done, n=n, secs=f"{secs:.0f}", folder=short_path(self.out_dir()))
+                        ) + (f"  {note}" if note else "")
         self._res_thumbs.clear()
         self.redraw()
 
     def stop(self):
         if self.busy:
             self.cancel.set()
-            self.progress = (self.progress[0], "Cancelling…")
+            self.progress = (self.progress[0], _("Cancelling…"))
             self.redraw()
 
     # ------------------------------------------------------------ settings changes
@@ -412,12 +415,12 @@ class App(CanvasPage, tk.Frame):
         self.set("upscaler", keys[(i + d) % len(keys)])
 
     def choose_out(self):
-        d = filedialog.askdirectory(parent=self, title="Save the cut-outs in…", initialdir=str(self.out_dir()))
+        d = filedialog.askdirectory(parent=self, title=_("Save the cut-outs in…"), initialdir=str(self.out_dir()))
         if d:
             self.s.out_dir = d
             self.save_cfg()
             self._res_thumbs.clear()
-            self.message = f"Cut-outs will be saved in {d}"
+            self.message = _("Cut-outs will be saved in {folder}").format(folder=d)
             self.redraw()
 
     def open_out(self):
@@ -428,7 +431,7 @@ class App(CanvasPage, tk.Frame):
         if not self.prev:
             return
         self.picking = not self.picking
-        self.message = "Click the background in the preview (left of the divider shows the original)." \
+        self.message = _("Click the background in the preview (left of the divider shows the original).") \
             if self.picking else self.message
         self.redraw()
 
@@ -450,7 +453,8 @@ class App(CanvasPage, tk.Frame):
         patch = a[max(0, yi - 2):yi + 3, max(0, xi - 2):xi + 3].reshape(-1, 3)
         it.key = tuple(int(v) for v in np.median(patch, axis=0))
         self.picking = False
-        self.message = f"Background colour set to #{it.key[0]:02x}{it.key[1]:02x}{it.key[2]:02x} for this picture."
+        self.message = _("Background colour set to #{color} for this picture.").format(
+            color=f"{it.key[0]:02x}{it.key[1]:02x}{it.key[2]:02x}")
         self.request_preview()
         self.redraw()
 
@@ -525,7 +529,7 @@ class App(CanvasPage, tk.Frame):
 
     def on_drag(self, e):
         if self.dragging and self.prev_box:
-            x0, _, x1, _ = self.prev_box
+            x0, _y0, x1, _y1 = self.prev_box
             self.split = min(1.0, max(0.0, (e.x - x0) / max(1, x1 - x0)))
             self.draw_preview()
 
@@ -554,7 +558,7 @@ class App(CanvasPage, tk.Frame):
         self.redraw()
 
     def can_close(self) -> bool:
-        if self.busy and not messagebox.askyesno("Background Remover", "Cut-outs are being made. Stop and close?",
+        if self.busy and not messagebox.askyesno(_("Background Remover"), _("Cut-outs are being made. Stop and close?"),
                                                  parent=self):
             return False
         self.cancel.set()
@@ -653,20 +657,20 @@ class App(CanvasPage, tk.Frame):
                 p.outline((SIDE_W / 2 - 25, cy - 25, SIDE_W / 2 + 25, cy + 25), 25, GOLD + (255,), 2)
                 p.rect((0, cy - 16, 3, cy + 16), GOLD + (255,))
             p.icon(SIDE_W / 2, cy, "cut" if pg == "cut" else "done", 16, WHITE if active else FAINT)
-            p.text(SIDE_W / 2, cy + 31, name, 8, fill=DIM if active else FAINT, anchor="n")
+            p.text(SIDE_W / 2, cy + 31, self.fit(_(name), 8, "", SIDE_W - 6), 8, fill=DIM if active else FAINT, anchor="n")
 
         # title + ribbon
         x0 = 128
-        title = "Background Remover 4K" if self.page == "cut" else "Results"
+        title = self.fit(_("Background Remover 4K") if self.page == "cut" else _("Results"), 30, "semi", max(200, w - 128 - 330))
         p.text(x0 + 2, 34, title, 30, "semi", fill="#2a1f66")
         p.text(x0, 32, title, 30, "semi")
         band_w, band_h, by = 640, 36, 104
         p.paste(ribbon_band(p.K(band_w), p.K(band_h), p.K(90)), x0 - 10, by)
-        p.text(x0 - 10 + band_w / 2, by + band_h / 2, "    ✦    ".join(self.ribbon()), 11, "semi", anchor="center")
+        p.text(x0 - 10 + band_w / 2, by + band_h / 2, self.fit("    ✦    ".join(self.ribbon()), 11, "semi", band_w - 30), 11, "semi", anchor="center")
 
         # round buttons, top right: add pictures, output folder
-        for i, (ic, fn, tip) in enumerate((("folder", self.choose_out, "Output folder"),
-                                           ("add", self.add_dialog, "Add pictures"))):
+        for i, (ic, fn, tip) in enumerate((("folder", self.choose_out, _("Output folder")),
+                                           ("add", self.add_dialog, _("Add pictures")))):
             cx, cy = w - 46 - i * 58, 44
             hot = self.hover_key == f"top{i}"
             p.circle(cx, cy, 42, (255, 255, 255, 60 if hot else 34))
@@ -674,7 +678,7 @@ class App(CanvasPage, tk.Frame):
             self.hits.append(((cx - 21, cy - 21, cx + 21, cy + 21), fn, f"top{i}"))
             if hot:
                 p.text(cx, cy + 30, tip, 8, fill=DIM, anchor="n")
-        p.text(w - 46 - 58 - 34, 44, "Saving to " + short_path(self.out_dir()), 9, fill=DIM, anchor="e")
+        p.text(w - 46 - 58 - 34, 44, self.fit(_("Saving to {folder}").format(folder=short_path(self.out_dir())), 9, "", 260), 9, fill=DIM, anchor="e")
 
         boxes = self.panels(w, h)
         if self.page == "done":
@@ -687,14 +691,14 @@ class App(CanvasPage, tk.Frame):
 
         # the yellow button + the round one next to it
         if self.page == "done":
-            self.big_button(p, w, h, "Open folder", self.open_out, True, "make")
+            self.big_button(p, w, h, _("Open folder"), self.open_out, True, "make")
             self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "refresh", self.refresh_results, "round")
         elif self.busy:
-            self.big_button(p, w, h, f"Working… {int(self.progress[0] * 100)} %", lambda: None, False, "make")
+            self.big_button(p, w, h, _("Working… {pct} %").format(pct=int(self.progress[0] * 100)), lambda: None, False, "make")
             self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "close", self.stop, "round")
         else:
             n = len([i for i in self.items if i.state != "error" or i.size])
-            label = "Make cut-out" if n <= 1 else f"Make {n} cut-outs"
+            label = _("Make cut-out") if n <= 1 else _("Make {n} cut-outs").format(n=n)
             self.big_button(p, w, h, label, self.make, n > 0, "make")
             self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "open", self.open_out, "round")
 
@@ -702,18 +706,19 @@ class App(CanvasPage, tk.Frame):
         s = self.s
         if self.page == "done":
             n = len(self.results())
-            return [f"{n} cut-out{'s' if n != 1 else ''}", short_path(self.out_dir())]
+            return [ngettext("{n} cut-out", "{n} cut-outs", n).format(n=n), short_path(self.out_dir())]
         label, frame = E.TARGETS[s.target]
-        parts = [f"{len(self.items)} picture{'s' if len(self.items) != 1 else ''}",
-                 "Plain colour" if s.mode == "color" else E.AI_MODELS[s.mode][0]]
+        label = _(label)
+        parts = [ngettext("{n} picture", "{n} pictures", len(self.items)).format(n=len(self.items)),
+                 _("Plain colour") if s.mode == "color" else _(E.AI_MODELS[s.mode][0])]
         parts.append(label if not frame else f"{label} · {frame[0]} × {frame[1]}")
         if frame:
             m = next((m for m in self.models if m.key == s.upscaler), None)
-            parts.append(m.label if m else "Lanczos")
+            parts.append(_(m.label) if m else "Lanczos")
         return parts
 
     def header(self, p, x, y, text, right=""):
-        p.text(x, y, text, 12, "semi")
+        p.text(x, y, self.fit(text, 12, "semi", 250), 12, "semi")
         p.rect((x + 1, y + 28, x + 19, y + 31), YELLOW + (255,))
         if right:
             p.text(x, y, right, 9, fill=FAINT)
@@ -726,16 +731,16 @@ class App(CanvasPage, tk.Frame):
 
     def draw_list(self, p, box):
         x0, y0, x1, y1 = box
-        self.header(p, x0 + 18, y0 + 14, "Pictures")
+        self.header(p, x0 + 18, y0 + 14, _("Pictures"))
         if self.items:
             n_done = sum(i.state == "done" for i in self.items)
-            p.text(x1 - 18, y0 + 18, f"{n_done}/{len(self.items)} done" if n_done else str(len(self.items)), 9,
+            p.text(x1 - 18, y0 + 18, _("{done}/{n} done").format(done=n_done, n=len(self.items)) if n_done else str(len(self.items)), 9,
                    fill=FAINT, anchor="ne")
         if not self.items:
             hot = self.hover_key == "emptyadd"
             p.circle((x0 + x1) / 2, (y0 + y1) / 2 - 30, 64, (255, 255, 255, 50 if hot else 26))
             p.icon((x0 + x1) / 2, (y0 + y1) / 2 - 30, "add", 20)
-            p.text((x0 + x1) / 2, (y0 + y1) / 2 + 16, "Drop pictures here,\nclick to add them,\nor paste (Ctrl+V)",
+            p.text((x0 + x1) / 2, (y0 + y1) / 2 + 16, _("Drop pictures here,\nclick to add them,\nor paste (Ctrl+V)"),
                    10, fill=DIM, anchor="n", width=x1 - x0 - 30)
             self.hits.append(((x0, y0 + 50, x1, y1), self.add_dialog, "emptyadd"))
             return
@@ -765,8 +770,12 @@ class App(CanvasPage, tk.Frame):
             p.text(tx, ry + 9, self.fit(Path(it.path).name, 10, "semi", tw), 10, "semi")
             color = {"done": GOLD_HEX, "error": RED, "busy": YELLOW_HEX}.get(it.state, FAINT)
             status = it.status
-            if it.state == "ready" and it.size[0] and status == "ready":
-                status = f"{it.size[0]} × {it.size[1]}"
+            if status == "waiting…":
+                status = _("waiting…")
+            elif it.state == "ready" and status == "ready":
+                status = f"{it.size[0]} × {it.size[1]}" if it.size[0] else _("ready")
+            elif status == "ready":
+                status = _("ready")
             if it.key and self.s.mode == "color":
                 status += f" · #{it.key[0]:02x}{it.key[1]:02x}{it.key[2]:02x}"
             p.text(tx, ry + 32, self.fit(status, 9, "", tw), 9, fill=color)
@@ -783,13 +792,13 @@ class App(CanvasPage, tk.Frame):
             self.rrect(p, (x1 - 6, ty, x1 - 3, ty + th), 2, (255, 255, 255, 70))
         if any(i.state == "done" for i in self.items) and not self.busy:
             hot = self.hover_key == "cleardone"
-            p.text(x1 - 18, y1 - 22, "Clear done", 9, fill=WHITE if hot else FAINT, anchor="e")
+            p.text(x1 - 18, y1 - 22, self.fit(_("Clear done"), 9, "", 74), 9, fill=WHITE if hot else FAINT, anchor="e")
             self.hits.append(((x1 - 90, y1 - 32, x1 - 10, y1 - 10), self.clear_done, "cleardone"))
 
     # ---- preview
     def draw_preview_panel(self, p, box):
         x0, y0, x1, y1 = box
-        self.header(p, x0 + 18, y0 + 14, "Preview")
+        self.header(p, x0 + 18, y0 + 14, _("Preview"))
         # background swatches (what the cut-out is shown over)
         bx = x1 - 18
         for name in reversed(list(PREVIEW_BGS)):
@@ -805,17 +814,17 @@ class App(CanvasPage, tk.Frame):
                 p.circle(cx, cy, 22, col + (255,))
             self.hits.append(((cx - 13, cy - 13, cx + 13, cy + 13), lambda n=name: self.set_prev_bg(n), f"bg:{name}"))
             bx -= 32
-        p.text(bx - 4, y0 + 27, "Show over", 9, fill=DIM, anchor="e")
+        p.text(bx - 4, y0 + 27, self.fit(_("Show over"), 9, "", max(40, bx - 4 - (x0 + 120))), 9, fill=DIM, anchor="e")
         self.prev_area = (x0 + 18, y0 + 56, x1 - 18, y1 - 44)
         it = self.current()
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         if not it:
-            p.text(cx, cy, "Add a picture to see its cut-out here.", 12, "semi", fill=DIM, anchor="center")
+            p.text(cx, cy, _("Add a picture to see its cut-out here."), 12, "semi", fill=DIM, anchor="center", width=x1 - x0 - 60)
             self.prev_area = None
             return
         pv = self.prev if self.prev and self.prev["path"] == it.path else None
         if pv is None:
-            msg = f"Could not cut this picture:\n{self.prev_error}" if self.prev_error else "Cutting out…"
+            msg = _("Could not cut this picture:\n{error}").format(error=self.prev_error) if self.prev_error else _("Cutting out…")
             p.text(cx, cy, msg, 12, "semi", fill=RED if self.prev_error else DIM, anchor="center",
                    width=x1 - x0 - 60)
             self.prev_area = None
@@ -840,11 +849,13 @@ class App(CanvasPage, tk.Frame):
         (ow, oh), frame = E.out_size(cw, ch, self.s)
         label = E.TARGETS[self.s.target][0]
         scale = ow / cw
-        how = "AI upscale" if scale > 1.05 and self.s.upscaler != up.LANCZOS_KEY else "resize" if abs(scale - 1) > 0.01 \
-            else "same size"
-        out = f"{ow} × {oh}" + (f" on a {frame[0]} × {frame[1]} frame" if frame else "")
-        return f"{fw} × {fh}" + (f"  ·  crop {cw} × {ch}" if self.s.crop else "") + \
-            f"  →  {out} ({label}, {how} ×{scale:.2f})  ·  {pv['how']}"
+        how = _("AI upscale") if scale > 1.05 and self.s.upscaler != up.LANCZOS_KEY else _("resize") \
+            if abs(scale - 1) > 0.01 else _("same size")
+        out = (_("{w} × {h} on a {fw} × {fh} frame").format(w=ow, h=oh, fw=frame[0], fh=frame[1]) if frame
+               else f"{ow} × {oh}")
+        return f"{fw} × {fh}" + ("  ·  " + _("crop {w} × {h}").format(w=cw, h=ch) if self.s.crop else "") + \
+            "  →  " + _("{out} ({label}, {how} ×{scale})").format(out=out, label=_(label), how=how,
+                                                                 scale=f"{scale:.2f}") + f"  ·  {pv['how']}"
 
     def draw_preview(self):
         """The before / after picture and its divider: canvas items of their own (dragging redraws only them)."""
@@ -868,7 +879,7 @@ class App(CanvasPage, tk.Frame):
             cut = bg.copy()
             cut.alpha_composite(pv["cut"].resize((fw, fh), Image.LANCZOS))
             self._pv_cache = (ck, orig, cut)
-        _, orig, cut = self._pv_cache
+        _ck, orig, cut = self._pv_cache
         sx = int(fw * self.split)
         comp = cut.copy()
         if sx > 0:
@@ -890,7 +901,7 @@ class App(CanvasPage, tk.Frame):
             self.cv.create_rectangle(px0 + cx0 * r, py0 + cy0 * r, px0 + cx1 * r, py0 + cy1 * r, outline=GOLD_HEX,
                                      dash=(4, 4), tags="pv")
         # labels
-        for text, x, anchor in (("Original", px0 + 12 * k, "nw"), ("Cut-out", px0 + fw - 12 * k, "ne")):
+        for text, x, anchor in ((_("Original"), px0 + 12 * k, "nw"), (_("Cut-out"), px0 + fw - 12 * k, "ne")):
             for dx, dy, col in ((1, 1, "#0c0a20"), (0, 0, WHITE)):
                 self.cv.create_text(x + dx, py0 + 10 * k + dy, text=text, font=(UI_SEMI, 10), fill=col,
                                     anchor=anchor, tags="pv")
@@ -902,10 +913,10 @@ class App(CanvasPage, tk.Frame):
         self.cv.create_oval(dx - r, cy - r, dx + r, cy + r, fill=WHITE, outline="", tags="pv")
         self.cv.create_text(dx, cy, text="", font=("Segoe Fluent Icons", 8), fill="#1c1838", tags="pv")
         if self.prev_busy:
-            self.cv.create_text(px0 + fw / 2, py0 + fh - 14 * k, text="Updating…", font=(UI_SEMI, 10),
+            self.cv.create_text(px0 + fw / 2, py0 + fh - 14 * k, text=_("Updating…"), font=(UI_SEMI, 10),
                                 fill=YELLOW_HEX, anchor="s", tags="pv")
         if self.picking:
-            self.cv.create_text(px0 + fw / 2, py0 + 12 * k, text="Click the background colour", font=(UI_SEMI, 11),
+            self.cv.create_text(px0 + fw / 2, py0 + 12 * k, text=_("Click the background colour"), font=(UI_SEMI, 11),
                                 fill=YELLOW_HEX, anchor="n", tags="pv")
 
     # ---- settings
@@ -913,51 +924,52 @@ class App(CanvasPage, tk.Frame):
         x0, y0, x1, y1 = box
         X, W = x0 + 20, x1 - x0 - 40
         s = self.s
-        y = self.header(p, X, y0 + 14, "Background")
-        y = self.seg(p, X, y, W, [(k, v[0]) for k, v in E.AI_MODELS.items()] + [("color", "Colour")], s.mode,
+        y = self.header(p, X, y0 + 14, _("Background"))
+        y = self.seg(p, X, y, W, [(k, _(v[0])) for k, v in E.AI_MODELS.items()] + [("color", _("Colour"))], s.mode,
                      lambda v: self.set("mode", v), "mode")
-        about = E.AI_MODELS[s.mode][2] if s.mode in E.AI_MODELS else \
-            "Removes one colour (green screen, white, any flat colour), picked from the border."
+        about = _(E.AI_MODELS[s.mode][2]) if s.mode in E.AI_MODELS else \
+            _("Removes one colour (green screen, white, any flat colour), picked from the border.")
         p.text(X, y + 2, about, 9, fill=DIM, width=W)
-        y += 48 if s.mode == "color" else 36
+        lines = int(self.font(9, "").measure(about) / (W * self.k)) + 1       # wrapped: reserve what it takes
+        y += max(48 if s.mode == "color" else 36, lines * 17 + (14 if s.mode == "color" else 2))
         if s.mode == "color":
             it = self.current()
             key = (it.key if it and it.key else None) or (self.prev["key"] if self.prev and self.prev.get("key") else None)
-            p.text(X, y + 14, "Colour", 10, fill=DIM, anchor="w")
+            p.text(X, y + 14, _("Colour"), 10, fill=DIM, anchor="w")
             if key:
                 picked = bool(it and it.key)
                 p.circle(X + 76, y + 14, 24, GOLD + (255,) if picked else (255, 255, 255, 200))
                 p.circle(X + 76, y + 14, 18, tuple(key) + (255,))
                 p.text(X + 94, y + 14, f"#{key[0]:02x}{key[1]:02x}{key[2]:02x}", 9, "semi", fill=WHITE, anchor="w")
             bx = X + W
-            for label, fn, kk, on in (("Pick", self.start_pick, "pick", self.picking), ("Auto", self.auto_key, "auto", False)):
+            for label, fn, kk, on in ((_("Pick"), self.start_pick, "pick", self.picking), (_("Auto"), self.auto_key, "auto", False)):
                 bw = 50
                 self.small_pill(p, (bx - bw, y + 2, bx, y + 26), label, on, kk)
                 self.hits.append(((bx - bw, y + 2, bx, y + 26), fn, kk))
                 bx -= bw + 6
             y += 34
-            y = self.stepper(p, X, y, W, "Tolerance", str(s.tolerance), lambda d: self.step("tolerance", d * 2, 0, 100), "tol")
-            y = self.stepper(p, X, y, W, "Softness", str(s.softness), lambda d: self.step("softness", d * 2, 0, 100), "soft")
-            y = self.switch(p, X, y, W, "Also inside (gaps, holes)", s.holes, lambda: self.set("holes", not s.holes), "holes")
+            y = self.stepper(p, X, y, W, _("Tolerance"), str(s.tolerance), lambda d: self.step("tolerance", d * 2, 0, 100), "tol")
+            y = self.stepper(p, X, y, W, _("Softness"), str(s.softness), lambda d: self.step("softness", d * 2, 0, 100), "soft")
+            y = self.switch(p, X, y, W, _("Also inside (gaps, holes)"), s.holes, lambda: self.set("holes", not s.holes), "holes")
             y += 6
-        y = self.header(p, X, y + 4, "Edges")
-        y = self.stepper(p, X, y, W, "Shrink", f"{s.shrink} px", lambda d: self.step("shrink", d, 0, 8), "shrink")
-        y = self.stepper(p, X, y, W, "Feather", f"{s.feather} px", lambda d: self.step("feather", d, 0, 8), "feather")
-        y = self.header(p, X, y + 10, "Size")
-        y = self.seg(p, X, y, W, [(k, v[0]) for k, v in E.TARGETS.items()], s.target, lambda v: self.set("target", v),
+        y = self.header(p, X, y + 4, _("Edges"))
+        y = self.stepper(p, X, y, W, _("Shrink"), f"{s.shrink} px", lambda d: self.step("shrink", d, 0, 8), "shrink")
+        y = self.stepper(p, X, y, W, _("Feather"), f"{s.feather} px", lambda d: self.step("feather", d, 0, 8), "feather")
+        y = self.header(p, X, y + 10, _("Size"))
+        y = self.seg(p, X, y, W, [(k, _(v[0])) for k, v in E.TARGETS.items()], s.target, lambda v: self.set("target", v),
                      "target")
         if E.TARGETS[s.target][1]:
-            y = self.seg(p, X, y + 2, W, [("fit", "Fit inside"), ("full", "Full frame")], s.frame,
+            y = self.seg(p, X, y + 2, W, [("fit", _("Fit inside")), ("full", _("Full frame"))], s.frame,
                          lambda v: self.set("frame", v), "frame")
             fw, fh = E.TARGETS[s.target][1]
-            p.text(X, y + 2, f"The cut-out fits inside {fw} × {fh}" + (", on a transparent frame of that size."
-                                                                       if s.frame == "full" else "."),
-                   9, fill=DIM, width=W)
-            y += 24
-        y = self.switch(p, X, y, W, "Crop to the character", s.crop, lambda: self.set("crop", not s.crop), "crop")
+            note = (_("The cut-out fits inside {w} × {h}, on a transparent frame of that size.") if s.frame == "full"
+                    else _("The cut-out fits inside {w} × {h}.")).format(w=fw, h=fh)
+            p.text(X, y + 2, note, 9, fill=DIM, width=W)
+            y += max(24, (int(self.font(9, "").measure(note) / (W * self.k)) + 1) * 17 + 6)
+        y = self.switch(p, X, y, W, _("Crop to the character"), s.crop, lambda: self.set("crop", not s.crop), "crop")
         if E.TARGETS[s.target][1]:
             m = next((m for m in self.models if m.key == s.upscaler), self.models[0])
-            y = self.stepper(p, X, y, W, "Upscaler", m.label, self.cycle_upscaler, "ups", value_w=170)
+            y = self.stepper(p, X, y, W, _("Upscaler"), _(m.label), self.cycle_upscaler, "ups", value_w=170)
 
     def small_pill(self, p, box, label, on, key):
         hot = self.hover_key == key
@@ -965,8 +977,8 @@ class App(CanvasPage, tk.Frame):
             p.pill(box, (255, 255, 255, 235), False)
         else:
             p.pill(box, (255, 255, 255, 60 if hot else 30), False)
-        p.text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, label, 9, "semi", fill="#1c1838" if on else WHITE,
-               anchor="center")
+        p.text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, self.fit(label, 9, "semi", box[2] - box[0] - 10), 9, "semi",
+               fill="#1c1838" if on else WHITE, anchor="center")
 
     def seg(self, p, x, y, w, options, current, fn, key):
         """A row of pills, the chosen one filled."""
@@ -979,7 +991,7 @@ class App(CanvasPage, tk.Frame):
         return y + 38
 
     def stepper(self, p, x, y, w, label, value, fn, key, value_w=70):
-        p.text(x, y + 14, label, 10, fill=DIM, anchor="w")
+        p.text(x, y + 14, self.fit(label, 10, "", w - value_w - 62), 10, fill=DIM, anchor="w")
         r = x + w
         for d, ic, cx in ((1, "right", r - 12), (-1, "left", r - 12 - value_w - 24)):
             hot = self.hover_key == f"{key}{d}"
@@ -990,7 +1002,7 @@ class App(CanvasPage, tk.Frame):
         return y + 32
 
     def switch(self, p, x, y, w, label, on, fn, key):
-        p.text(x, y + 14, label, 10, fill=DIM, anchor="w")
+        p.text(x, y + 14, self.fit(label, 10, "", w - 52), 10, fill=DIM, anchor="w")
         bx1, bx0 = x + w, x + w - 40
         hot = self.hover_key == key
         p.pill((bx0, y + 4, bx1, y + 24), (YELLOW + (255,)) if on else (255, 255, 255, 60 if hot else 34), False)
@@ -1003,10 +1015,11 @@ class App(CanvasPage, tk.Frame):
     def layout_results(self, p, box):
         x0, y0, x1, y1 = box
         files = self.results()
-        self.header(p, x0 + 22, y0 + 16, "Cut-outs", )
-        p.text(x1 - 22, y0 + 20, "Click one to open it · F5 reads the folder again", 9, fill=FAINT, anchor="ne")
+        self.header(p, x0 + 22, y0 + 16, _("Cut-outs"))
+        p.text(x1 - 22, y0 + 20, self.fit(_("Click one to open it · F5 reads the folder again"), 9, "", x1 - x0 - 250), 9, fill=FAINT,
+               anchor="ne")
         if not files:
-            p.text((x0 + x1) / 2, (y0 + y1) / 2, "No cut-outs in this folder yet.", 13, "semi", fill=DIM,
+            p.text((x0 + x1) / 2, (y0 + y1) / 2, _("No cut-outs in this folder yet."), 13, "semi", fill=DIM,
                    anchor="center")
             return
         tw, th, gap = 200, 236, 18
@@ -1040,13 +1053,13 @@ class App(CanvasPage, tk.Frame):
                 p.text(tx + 10, ty + tw + 14, f"{size[0]} × {size[1]} · {mb}", 8, fill=FAINT)
             self.hits.append(((tx, ty, tx + tw, ty + th), lambda f=f: os.startfile(f), f"res{idx}"))
         if rows > rows_vis:
-            p.text(x1 - 22, y1 - 22, f"Rows {self.res_scroll + 1}-{min(rows, self.res_scroll + rows_vis)} of {rows}"
-                   " · scroll for more", 9, fill=FAINT, anchor="e")
+            p.text(x1 - 22, y1 - 22, _("Rows {a}-{b} of {n} · scroll for more").format(
+                a=self.res_scroll + 1, b=min(rows, self.res_scroll + rows_vis), n=rows), 9, fill=FAINT, anchor="e")
 
     # ---- bottom
     def draw_notices(self, p, box):
         nx0, ny0, nx1, ny1 = box
-        p.text(nx0 + 22, ny0 + 12, "Notices", 12, "semi")
+        p.text(nx0 + 22, ny0 + 12, _("Notices"), 12, "semi")
         p.rect((nx0 + 23, ny0 + 40, nx0 + 41, ny0 + 43), YELLOW + (255,))
         if self.busy:
             frac, line = self.progress
@@ -1056,7 +1069,8 @@ class App(CanvasPage, tk.Frame):
             if frac > 0:
                 self.rrect(p, (bx0, by, bx0 + max(6, (bx1 - bx0) * frac), by + 6), 3, YELLOW + (255,))
         else:
-            p.text(nx0 + 22, ny0 + 52, self.message, 10, fill=DIM, width=nx1 - nx0 - 44)
+            p.text(nx0 + 22, ny0 + 52, self.message or _("Drop pictures on the window, click + to add them, or paste one with Ctrl+V."), 10, fill=DIM,
+                   width=nx1 - nx0 - 44)
 
     def big_button(self, p, w, h, label, fn, ready=True, key="make"):
         bw, bh = 320, 74
@@ -1065,7 +1079,7 @@ class App(CanvasPage, tk.Frame):
         color = ((YELLOW_HI if hot else YELLOW) + (255,)) if ready else (120, 112, 150, 255)
         p.pill((bx, by, bx + bw, by + bh), color, ink_circle=True)
         p.icon(bx + bh / 2 + bh * 0.12, by + bh / 2, "play", 13, YELLOW_HEX if ready else "#8a84a8")
-        p.text(bx + bh + (bw - bh) / 2 - 6, by + bh / 2, label, 17, "semi",
+        p.text(bx + bh + (bw - bh) / 2 - 6, by + bh / 2, self.fit(label, 17, "semi", bw - bh - 24), 17, "semi",
                fill=YELLOW_INK if ready else "#3b3656", anchor="center")
         self.hits.append(((bx, by, bx + bw, by + bh), fn, key))
 

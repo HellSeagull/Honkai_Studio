@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from studio.i18n import _
 from .. import cardstep as cs
 from ..engine import Project
 from studio.look import DIM, FAINT, GOLD_HEX, WHITE, Paint
@@ -48,7 +49,7 @@ class CardPage:
             self.tg_read_layers(stem)
             return
         except Exception as e:
-            self.card_error = f"Template Generator: {e}"
+            self.card_error = _("Template Generator: {error}").format(error=e)
             return
         for thumb in cs.thumb_templates(preset, self.tg_dir()):
             try:
@@ -104,7 +105,7 @@ class CardPage:
             try:
                 self.draft = self.card_drafts[stem] = cs.reload_draft(self.draft)
             except Exception as e:
-                self.card_error = f"Template Generator: {e}"
+                self.card_error = _("Template Generator: {error}").format(error=e)
         elif stem in cs.thumb_templates(preset) and stem not in self.tg_drafts:
             try:
                 self.tg_drafts[stem] = cs.prefill_thumb(preset, self.draft.fights if self.draft else [], stem=stem)
@@ -121,7 +122,7 @@ class CardPage:
     def tg_rendered(self, d, res):
         if d is self.draft and not res.get("warning"):
             self.card_state, self.card_out = "done", d.made
-            self.message += " Make project when you're ready."
+            self.message += " " + _("Make project when you're ready.")
             self.relink()
         elif d.stem in cs.thumb_templates(self.preset()) and d.made:
             self.set_thumbnail(d.made)
@@ -155,13 +156,13 @@ class CardPage:
     def card_ribbon(self) -> list[str]:
         stem, d = self.tg_current()
         if d is None:
-            return ["Card", "reading the template…" if self.tg_reading else "not ready"]
+            return [_("Card"), _("reading the template…") if self.tg_reading else _("not ready")]
         if self.tg_rendering is d:
-            state = "generating…"
+            state = _("generating…")
         elif d is self.draft and self.card_state == "done":
-            state = "card made"
+            state = _("card made")
         else:
-            state = "made" if d.made else "ready to generate"
+            state = _("made") if d.made else _("ready to generate")
         name = cs.output_path(d).stem
         return [d.title.title(), name if len(name) <= 44 else name[:42] + "…", state]
 
@@ -171,19 +172,19 @@ class CardPage:
         preset = self.preset()
         if preset in cs.TEMPLATE_OF and not cs.card_templates(preset, self.tg_dir()):
             return self.layout_no_template(p, (px0, py0, px1, py1), w, h, preset)
-        self.tg_panel(p, (px0, py0, px1, py1), f"for this {PRESET_NAMES[preset]} run" if preset in PRESET_NAMES
-                      else "")
+        self.tg_panel(p, (px0, py0, px1, py1), _("for this {name} run").format(name=PRESET_NAMES[preset])
+                      if preset in PRESET_NAMES else "")
         stem, d = self.tg_current()
         self.notices(p, w, h, self.card_error or self.tg_notice(d))
         if self.tg_rendering is not None:
-            bx, by, bw, bh = self.big_button(p, w, h, "Generating…", lambda: None, False, "gen")
+            bx, by, bw, bh = self.big_button(p, w, h, _("Generating…"), lambda: None, False, "gen")
         elif d is not None and d is self.draft and self.card_state == "done":
-            bx, by, bw, bh = self.big_button(p, w, h, "Make project", self.make_project, True, "make")
+            bx, by, bw, bh = self.big_button(p, w, h, _("Make project"), self.make_project, True, "make")
         else:
-            what = "thumbnail" if d is not None and "THUMBNAIL" in d.title.upper() else "card"
+            thumb = d is not None and "THUMBNAIL" in d.title.upper()
             ready = d is not None and not self.tg_reading and not self.sf_missing(d)
-            bx, by, bw, bh = self.big_button(p, w, h, f"Generate {what}", self.tg_generate if ready else lambda: None,
-                                             ready, "gen")
+            bx, by, bw, bh = self.big_button(p, w, h, _("Generate thumbnail") if thumb else _("Generate card"),
+                                             self.tg_generate if ready else lambda: None, ready, "gen")
         self.round_button(p, w - 36 - 37, by + bh / 2, "back", lambda: self.show_page("video"), "back")
 
     def layout_no_template(self, p: "Paint", box, w: float, h: float, preset: str):
@@ -191,13 +192,13 @@ class CardPage:
         x0, y0, x1, y1 = box
         name = PRESET_NAMES.get(preset, preset.title())
         cx, tw = (x0 + x1) / 2, min(640, x1 - x0 - 80)
-        lines = [(f"No card template for {name} yet", 15, "semi", WHITE),
-                 ("Honkai Studio ships a starter template for each mode (Template_Generator\\templates\\Starter_…): "
-                  "they draw the card with Pillow, no GIMP and no game art needed. If they are missing, get them back "
-                  "from the repository, or make your own in the Template Editor mode and set Used for to "
-                  f"{name}.", 10, "", DIM),
-                 ("You can also make the video without a card.", 10, "", FAINT)]
-        hs = [p.text_h(t, sz, wt, tw, 6) for t, sz, wt, _ in lines]
+        lines = [(_("No card template for {name} yet").format(name=name), 15, "semi", WHITE),
+                 (_("Honkai Studio ships a starter template for each mode (Template_Generator\\templates\\Starter_…): "
+                    "they draw the card with Pillow, no GIMP and no game art needed. If they are missing, get them back "
+                    "from the repository, or make your own in the Template Editor mode and set Used for to "
+                    "{name}.").format(name=name), 10, "", DIM),
+                 (_("You can also make the video without a card."), 10, "", FAINT)]
+        hs = [p.text_h(t, sz, wt, tw, 6) for t, sz, wt, _c in lines]
         y = (y0 + y1) / 2 - (sum(hs) + 14 * len(lines) + 50) / 2
         p.icon(cx, y - 30, "\ue8a5", 26, GOLD_HEX)
         for (t, sz, wt, col), th in zip(lines, hs):
@@ -205,12 +206,12 @@ class CardPage:
                 p.text(cx, y + i * p.line_h(sz, wt), line, sz, wt, fill=col, anchor="n")
             y += th + 14
         bw = 210
-        self._small_pill(p, (cx - bw - 6, y + 6, cx - 6, y + 40), "Open the Template Editor",
+        self._small_pill(p, (cx - bw - 6, y + 6, cx - 6, y + 40), self.fit(_("Open the Template Editor"), 9, "semi", bw - 16),
                          lambda: self.winfo_toplevel().switch("editor"), "nt-editor")
-        self._small_pill(p, (cx + 6, y + 6, cx + bw + 6, y + 40), "Fill the Library",
+        self._small_pill(p, (cx + 6, y + 6, cx + bw + 6, y + 40), self.fit(_("Fill the Library"), 9, "semi", bw - 16),
                          lambda: self.winfo_toplevel().switch("library"), "nt-library")
-        self.notices(p, w, h, self.card_error or f"No card template for {name}: Make project goes on without a card.")
-        bx, by, bw2, bh = self.big_button(p, w, h, "Make project", self.make_project, True, "make")
+        self.notices(p, w, h, self.card_error or _("No card template for {name}: Make project goes on without a card.").format(name=name))
+        bx, by, bw2, bh = self.big_button(p, w, h, _("Make project"), self.make_project, True, "make")
         self.round_button(p, w - 36 - 37, by + bh / 2, "back", lambda: self.show_page("video"), "back")
 
     def relink(self):

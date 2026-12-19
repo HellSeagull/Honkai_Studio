@@ -26,8 +26,9 @@ from tkinter import colorchooser, filedialog
 from PIL import Image, ImageDraw
 
 from studio.canvaspage import CanvasPage, Slider
+from studio.i18n import _, N_, ngettext
 from studio.librarypage import LibraryPage
-from studio.switcher import draw_switch
+from studio.switcher import draw_switch, mode_name
 from studio.watch import watch
 from videomaker.engine import AUDIO_EXT, VIDEO_EXT, render_dir
 from studio.look import DIM, FAINT, GOLD, GOLD_HEX, SIDE_W, WHITE, YELLOW, YELLOW_INK, Paint, ribbon_band
@@ -40,11 +41,12 @@ from . import STATE, STYLES, lyrics, plan, render
 from .audio import Song, analyze
 from .scenes import Study, cached, study
 
-STEPS = [("music", "Song"), ("video", "Videos"), ("edit", "Lyrics"), ("clips", "Plan"), ("", "Look"),
-         ("render", "Render")]
+STEPS = [("music", N_("Song")), ("video", N_("Videos")), ("edit", N_("Lyrics")), ("clips", N_("Plan")),
+         ("\ue790", N_("Look")), ("render", N_("Render"))]
 PAGES = ["song", "videos", "lyrics", "plan", "look", "render"]
 PACES = {"Calm": {"loud": 2, "mid": 4, "quiet": 8}, "Normal": {"loud": 1, "mid": 2, "quiet": 4},
          "Fast": {"loud": 1, "mid": 1, "quiet": 2}}
+PACE_NAMES = {"Calm": N_("Calm"), "Normal": N_("Normal"), "Fast": N_("Fast")}      # shown; the keys are stored
 PALETTE = ["#ffe14a", "#ffffff", "#7fe7ff", "#ff7ad9", "#b48cff", "#ff5a5a", "#7dff9a"]
 VIDEO_COLORS = [(255, 225, 74), (127, 231, 255), (255, 122, 217), (180, 140, 255), (125, 255, 154),
                 (255, 160, 90), (255, 90, 90), (200, 200, 220)]
@@ -179,7 +181,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         try:
             STATE.write_text(json.dumps(self.state, indent=1, ensure_ascii=False), encoding="utf-8")
         except OSError as e:
-            self.message = f"⚠ musicvideo.json could not be saved: {e}"
+            self.message = _("⚠ musicvideo.json could not be saved: {error}").format(error=e)
 
     def style(self) -> dict:
         s = deep_merge(self.defaults, self.state.get("look", {}))
@@ -245,7 +247,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         self.song_files = files
 
     def pick_library(self):
-        d = filedialog.askdirectory(parent=self, title="Music library folder", initialdir=self.library_folder() or None)
+        d = filedialog.askdirectory(parent=self, title=_("Music library folder"), initialdir=self.library_folder() or None)
         if d:
             cfg = UserConfig()
             cfg.library = d
@@ -254,8 +256,8 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             self.redraw_later()
 
     def pick_song_file(self):
-        f = filedialog.askopenfilename(parent=self, title="Song", filetypes=[
-            ("Music", " ".join(f"*{e}" for e in sorted(AUDIO_EXT))), ("All files", "*.*")])
+        f = filedialog.askopenfilename(parent=self, title=_("Song"), filetypes=[
+            (_("Music"), " ".join(f"*{e}" for e in sorted(AUDIO_EXT))), (_("All files"), "*.*")])
         if f:
             self.choose_song(f)
 
@@ -268,7 +270,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         self.song = None
         self.pieces, self.sel, self.lines, self.lyric_state = [], -1, [], ""
         self._overlay, self.still_img = None, None
-        self.song_busy = "Listening to the song…"
+        self.song_busy = _("Listening to the song…")
         self.set_lyric_text(None)
 
         def step(msg):
@@ -281,22 +283,23 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             return
         self.song, self.song_busy = song, ""
         self.view_t0 = 0.0
-        self.message = f"{Path(song.path).stem}: {song.tempo:.0f} BPM, {len(song.beats)} beats."
+        self.message = _("{name}: {tempo} BPM, {beats} beats.").format(
+            name=Path(song.path).stem, tempo=f"{song.tempo:.0f}", beats=len(song.beats))
         self.load_lyrics()
         self.replan(keep_saved=True)
 
     def song_failed(self, e):
         self.song_busy = ""
-        self.message = f"⚠ {e}"
+        self.message = _("⚠ {error}").format(error=e)
 
     # ------------------------------------------------------------ videos
     def add_videos(self):
-        files = filedialog.askopenfilenames(parent=self, title="Videos for the music video", filetypes=[
-            ("Videos", " ".join(f"*{e}" for e in sorted(VIDEO_EXT))), ("All files", "*.*")])
+        files = filedialog.askopenfilenames(parent=self, title=_("Videos for the music video"), filetypes=[
+            (_("Videos"), " ".join(f"*{e}" for e in sorted(VIDEO_EXT))), (_("All files"), "*.*")])
         self.add_paths(files)
 
     def add_folder(self):
-        d = filedialog.askdirectory(parent=self, title="A folder of videos")
+        d = filedialog.askdirectory(parent=self, title=_("A folder of videos"))
         if d:
             self.add_paths(sorted(str(f) for f in Path(d).iterdir() if f.suffix.lower() in VIDEO_EXT))
 
@@ -312,7 +315,8 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                 added += 1
         if added:
             self.save()
-            self.message = f"{added} video{'s' * (added > 1)} added: studying them…"
+            self.message = ngettext("{n} video added: studying them…", "{n} videos added: studying them…",
+                                    added).format(n=added)
         self.redraw_later()
 
     def remove_video(self, v):
@@ -322,7 +326,8 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         n = len(self.state["videos"])
         self.remove_videos(list(self.state["videos"]))
         if n:
-            self.message = f"{n} video{'s' * (n > 1)} taken off the list (the files are kept)."
+            self.message = ngettext("{n} video taken off the list (the files are kept).",
+                                    "{n} videos taken off the list (the files are kept).", n).format(n=n)
 
     def remove_videos(self, gone):
         """Take videos off the list (never the files). The list changes at once; saving and planning again wait
@@ -379,7 +384,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         self.studies[v] = st
         render.set_crop(v, st.crop)
         if not self.study_prog:
-            self.message = "Every video studied."
+            self.message = _("Every video studied.")
             self.replan(keep_saved=True)
 
     def study_failed(self, v, e):
@@ -436,9 +441,9 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         if 0 <= i < len(self.pieces) and self.song:
             if plan.swap(self.song, self.ready_studies(), self.pieces, i, int(time.time() * 1000) % 100000):
                 self.store_plan()
-                self.message = "Another piece for that beat."
+                self.message = _("Another piece for that beat.")
             else:
-                self.message = "No other piece fits there."
+                self.message = _("No other piece fits there.")
             self.look_changed()
 
     def lock(self, i):
@@ -454,11 +459,11 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         from . import CACHE
         out = CACHE / "preview.mp4"
         t0 = max(0.0, t - 2.0)
-        self.message = f"Making a preview from {fmt_t(t0)}…"
+        self.message = _("Making a preview from {time}…").format(time=fmt_t(t0))
         self.run(lambda: render.render(self.style(), self.song, self.pieces, self.lines, out, t_from=t0,
                                        t_to=t0 + span, scale=0.5),
-                 lambda f: (os.startfile(f), setattr(self, "message", "Preview opened in the video player.")),
-                 lambda e: setattr(self, "message", f"⚠ Preview failed: {e}"))
+                 lambda f: (os.startfile(f), setattr(self, "message", _("Preview opened in the video player."))),
+                 lambda e: setattr(self, "message", _("⚠ Preview failed: {error}").format(error=e)))
         self.redraw_later()
 
     # ------------------------------------------------------------ lyrics
@@ -476,7 +481,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             return
         song = self.song
         self.lyric_state = "busy"
-        self.message = "Looking for the lyrics online (lrclib.net)…"
+        self.message = _("Looking for the lyrics online (lrclib.net)…")
         self.run(lambda: lyrics.lookup(song.path, song.duration), lambda r: self.lyrics_found(song, *r),
                  lambda e: self.lyrics_found(song, [], "offline", e))
         self.redraw_later()
@@ -487,22 +492,24 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         if st == "found":
             self.lines, self.lyric_state = lines, "found"
             self.save_lyrics()
-            self.message = f"Lyrics found online: {len(lines)} lines, saved next to the song (.lrc)."
+            self.message = ngettext("Lyrics found online: {n} line, saved next to the song (.lrc).",
+                                    "Lyrics found online: {n} lines, saved next to the song (.lrc).",
+                                    len(lines)).format(n=len(lines))
         elif st == "plain":
             self.lines = lyrics.align("\n".join(l.text for l in lines), song.energy, Song.STEP, song.beats,
                                       song.duration)
             self.lyric_state = "pasted"
             self.save_lyrics()
-            self.message = "Lyrics found online, but without times: use Tap along on the Lyrics page to time them."
+            self.message = _("Lyrics found online, but without times: use Tap along on the Lyrics page to time them.")
         elif st == "instrumental":
             self.lines, self.lyric_state = [], "instrumental"
-            self.message = "This song is instrumental (lrclib.net): no lyrics."
+            self.message = _("This song is instrumental (lrclib.net): no lyrics.")
         elif st == "offline":
             self.lines, self.lyric_state = [], "none"
-            self.message = f"⚠ lrclib.net couldn't be reached ({err}). Paste the lyrics on the Lyrics page."
+            self.message = _("⚠ lrclib.net couldn't be reached ({error}). Paste the lyrics on the Lyrics page.").format(error=err)
         else:
             self.lines, self.lyric_state = [], "none"
-            self.message = "No lyrics found online. Paste them on the Lyrics page, then Tap along."
+            self.message = _("No lyrics found online. Paste them on the Lyrics page, then Tap along.")
         self.set_lyric_text(self.lyrics_as_text())
         self.look_changed()
 
@@ -516,18 +523,18 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             try:
                 lyrics.save(self.song.path, self.lines, self.lyric_state == "instrumental")
             except OSError as e:
-                self.message = f"⚠ The .lrc could not be saved next to the song: {e}"
+                self.message = _("⚠ The .lrc could not be saved next to the song: {error}").format(error=e)
 
     def set_instrumental(self):
         if self.lyric_state == "instrumental":
             self.lyric_state = "none"
             self.save_lyrics()                                  # the .lrc keeps only the title
-            self.message = "Marked as having lyrics: paste them, or Find online."
+            self.message = _("Marked as having lyrics: paste them, or Find online.")
         else:
             self.lines, self.lyric_state = [], "instrumental"
             self.save_lyrics()
             self.set_lyric_text("")
-            self.message = "No lyrics on this song."
+            self.message = _("No lyrics on this song.")
         self.look_changed()
 
     def box_lines(self) -> list[str]:
@@ -543,13 +550,15 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             return
         plain = self.box_lines()
         if not plain:
-            self.message = "Paste the lyrics first (one line per sung line)."
+            self.message = _("Paste the lyrics first (one line per sung line).")
             return self.redraw_later()
         self.lines = lyrics.align("\n".join(plain), self.song.energy, Song.STEP, self.song.beats, self.song.duration)
         self.lyric_state = "pasted"
         self.save_lyrics()
         self.set_lyric_text(self.lyrics_as_text())
-        self.message = f"{len(self.lines)} lines spread over the song (a guess). Tap along to time them for real."
+        self.message = ngettext("{n} line spread over the song (a guess). Tap along to time it for real.",
+                                "{n} lines spread over the song (a guess). Tap along to time them for real.",
+                                len(self.lines)).format(n=len(self.lines))
         self.look_changed()
 
     # -- Tap along: the song plays, Space starts each line
@@ -560,12 +569,12 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             return
         plain = self.box_lines()
         if not plain:
-            self.message = "Paste the lyrics first (one line per sung line), then Tap along."
+            self.message = _("Paste the lyrics first (one line per sung line), then Tap along.")
             return self.redraw_later()
         old = {l.text: l for l in self.lines}
         self.tap_lines = [lyrics.Line(old[t].t if t in old else 0.0, t) for t in plain]
         self.tap = {"i": 0, "t0": None, "ready": False}
-        self.message = "Getting the song ready…"
+        self.message = _("Getting the song ready…")
         self.cv.focus_set()
         song = self.song
         self.stop_play()
@@ -579,12 +588,12 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             import winsound
             winsound.PlaySound(str(f), winsound.SND_FILENAME | winsound.SND_ASYNC)
             self.tap.update(t0=time.perf_counter(), ready=True)
-            self.message = "Press Space as each line starts. Esc stops."
+            self.message = _("Press Space as each line starts. Esc stops.")
             self.tap_tick()
 
         def fail(e):
             self.tap = None
-            self.message = f"⚠ The song can't be played: {e}"
+            self.message = _("⚠ The song can't be played: {error}").format(error=e)
         self.run(make, go, fail)
         self.redraw_later()
 
@@ -632,11 +641,13 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             self.lyric_state = "pasted"
             self.save_lyrics()
             self.set_lyric_text(self.lyrics_as_text())
-            self.message = (f"All {n} lines timed and saved." if n == len(lines) else
-                            f"{n} of {len(lines)} lines timed and saved. Tap along again for the rest.")
+            self.message = (ngettext("All {n} line timed and saved.", "All {n} lines timed and saved.", n).format(n=n)
+                            if n == len(lines) else
+                            _("{n} of {total} lines timed and saved. Tap along again for the rest.").format(
+                                n=n, total=len(lines)))
             self.look_changed()
         else:
-            self.message = "Tap along stopped."
+            self.message = _("Tap along stopped.")
         self.redraw_later()
 
     # -- the timeline: each line a block, dragged; the song played from a spot
@@ -661,7 +672,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         song = self.song
         t = max(0.0, min(song.duration - 0.5, t))
         self.play = {"from": t, "t0": None}
-        self.message = "Getting the song ready…"
+        self.message = _("Getting the song ready…")
         from . import CACHE
 
         def make():
@@ -682,14 +693,15 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             import winsound
             winsound.PlaySound(str(f), winsound.SND_FILENAME | winsound.SND_ASYNC)
             self.play["t0"] = time.perf_counter() - t
-            self.message = ("Playing. Space: the chosen line starts now (then the next one is chosen). Esc stops."
-                            if self.sel_line >= 0 else "Playing. Click a line, then Space starts it. Esc stops.")
+            self.message = self._play_msg = (
+                _("Playing. Space: the chosen line starts now (then the next one is chosen). Esc stops.")
+                if self.sel_line >= 0 else _("Playing. Click a line, then Space starts it. Esc stops."))
             self.play_tick()
             self.redraw_later()
 
         def fail(e):
             self.play = None
-            self.message = f"⚠ The song can't be played: {e}"
+            self.message = _("⚠ The song can't be played: {error}").format(error=e)
         self.run(make, go, fail)
         self.redraw_later()
 
@@ -704,7 +716,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                 winsound.PlaySound(None, 0)
             except Exception:
                 pass
-            if self.message.startswith("Playing"):
+            if self.message and self.message == getattr(self, "_play_msg", None):
                 self.message = ""
             self.redraw_later()
 
@@ -780,7 +792,8 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         self.set_lyric_text(self.lyrics_as_text())
         if self.lyric_text is not None and self.sel_line >= 0:
             self.lyric_text.tag_add("cur", f"{self.sel_line + 1}.0", f"{self.sel_line + 1}.end")
-        self.message = f"“{l.text[:40]}” now {fmt_t(l.t)} → {fmt_t(l.end)}, saved."
+        self.message = _("“{text}” now {start} → {end}, saved.").format(
+            text=l.text[:40], start=fmt_t(l.t), end=fmt_t(l.end))
         self.look_changed()
 
     def lyric_timeline(self, p, box):
@@ -847,7 +860,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             self.lines = lyrics.shift(self.lines, dt)
             self.save_lyrics()
             self.set_lyric_text(self.lyrics_as_text())
-            self.message = f"Lyrics {'later' if dt > 0 else 'earlier'} by {abs(dt):.2f} s."
+            self.message = (_("Lyrics later by {s:.2f} s.") if dt > 0 else _("Lyrics earlier by {s:.2f} s.")).format(s=abs(dt))
             self.look_changed()
 
     def set_lyric_text(self, text):
@@ -928,7 +941,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
 
         def fail(e):
             self._still_busy = False
-            self.message = f"⚠ Preview: {e}"
+            self.message = _("⚠ Preview: {error}").format(error=e)
         self.run(work, done, fail)
 
     def preview_t(self) -> float:
@@ -950,8 +963,8 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         self.redraw_later()
 
     def choose_logo(self):
-        f = filedialog.askopenfilename(parent=self, title="Logo (shown inside the circle)", filetypes=[
-            ("Pictures", "*.png *.jpg *.jpeg *.webp *.bmp"), ("All files", "*.*")])
+        f = filedialog.askopenfilename(parent=self, title=_("Logo (shown inside the circle)"), filetypes=[
+            (_("Pictures"), "*.png *.jpg *.jpeg *.webp *.bmp"), (_("All files"), "*.*")])
         if f:
             self.put("logo.path", f)
 
@@ -989,7 +1002,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             return self.redraw_later()
         out = self.out_path()
         cancel = threading.Event()
-        self.rendering = {"progress": 0.0, "text": "Starting…", "cancel": cancel, "out": out, "t0": time.time()}
+        self.rendering = {"progress": 0.0, "text": _("Starting…"), "cancel": cancel, "out": out, "t0": time.time()}
         self.rendered = ""
         style, song, pieces, lines = self.style(), self.song, list(self.pieces), list(self.lines)
 
@@ -1000,24 +1013,25 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             secs = time.time() - self.rendering["t0"]
             self.rendering = None
             self.rendered = str(f)
-            self.message = f"Done in {fmt_t(secs)}: {Path(f).name}"
+            self.message = _("Done in {time}: {name}").format(time=fmt_t(secs), name=Path(f).name)
 
         def fail(e):
             self.rendering = None
-            self.message = "Stopped." if isinstance(e, render.Cancelled) else f"⚠ Render failed: {e}"
+            self.message = (_("Stopped.") if isinstance(e, render.Cancelled)
+                            else _("⚠ Render failed: {error}").format(error=e))
         self.run(lambda: render.render(style, song, pieces, lines, out, prog, cancel.is_set), done, fail)
         self.redraw_later()
 
     def cancel_render(self):
         if self.rendering:
             self.rendering["cancel"].set()
-            self.rendering["text"] = "Stopping…"
+            self.rendering["text"] = _("Stopping…")
             self.redraw_later()
 
     def can_close(self) -> bool:
         if self.rendering:
             from tkinter import messagebox
-            if not messagebox.askyesno("Honkai Studio", "A music video is being made. Stop it and close?",
+            if not messagebox.askyesno("Honkai Studio", _("A music video is being made. Stop it and close?"),
                                        parent=self):
                 return False
             self.rendering["cancel"].set()
@@ -1028,12 +1042,12 @@ class MusicVideoPage(CanvasPage, tk.Frame):
 
     def not_ready_text(self) -> str:
         if not self.song:
-            return "Choose a song first."
+            return _("Choose a song first.")
         if not self.state["videos"]:
-            return "Add videos first (Videos)."
+            return _("Add videos first (Videos).")
         if self.study_prog:
-            return "Wait until every video is studied."
-        return "Some beats have no piece: add more videos."
+            return _("Wait until every video is studied.")
+        return _("Some beats have no piece: add more videos.")
 
     # ------------------------------------------------------------ events
     def escape(self, e=None):
@@ -1057,7 +1071,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         return None, None
 
     def on_click(self, e):
-        fn, _ = self.hit(e)
+        fn, _key = self.hit(e)
         if not (self.lyric_text is not None and str(e.widget).startswith(str(self.lyric_text))):
             self.cv.focus_set()
         if fn:
@@ -1138,9 +1152,9 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                 p.outline((SIDE_W / 2 - 25, cy - 25, SIDE_W / 2 + 25, cy + 25), 25, GOLD + (255,), 2)
                 p.rect((0, cy - 16, 3, cy + 16), GOLD + (255,))
             p.icon(SIDE_W / 2, cy, ic, 16, WHITE if active else FAINT)
-            p.text(SIDE_W / 2, cy + 31, name, 8, fill=DIM if active else FAINT, anchor="n")
+            p.text(SIDE_W / 2, cy + 31, self.fit(_(name), 8, "", SIDE_W - 8), 8, fill=DIM if active else FAINT, anchor="n")
         x0 = 128
-        title = Path(self.song.path).stem if self.song else "Music Video"
+        title = Path(self.song.path).stem if self.song else mode_name("musicvideo")
         title = self.fit(title, 30, "semi", w - x0 - 60)
         p.text(x0 + 2, 34, title, 30, "semi", fill="#2a1f66")
         p.text(x0, 32, title, 30, "semi")
@@ -1155,12 +1169,12 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         if self.song_busy:
             return [self.song_busy]
         if not self.song:
-            return ["Choose a song"]
+            return [_("Choose a song")]
         out = [fmt_t(self.song.duration), f"{self.song.tempo:.0f} BPM"]
         n = len(self.state["videos"])
-        out.append(f"{n} video{'s' * (n != 1)}" if n else "no videos yet")
+        out.append(ngettext("{n} video", "{n} videos", n).format(n=n) if n else _("no videos yet"))
         if self.pieces and all(p.video for p in self.pieces):
-            out.append(f"{len(self.pieces)} cuts")
+            out.append(ngettext("{n} cut", "{n} cuts", len(self.pieces)).format(n=len(self.pieces)))
         return out
 
     def right_panel(self, p, w, h, extra=()):
@@ -1181,11 +1195,11 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         X, X1 = px0 + 24, px1 - 24
         y = py0 + 20
         folder = self.library_folder()
-        p.text(X, y + 15, "Music library", 13, "semi", anchor="w")
-        lw = p.tw("Music library", 13, "semi") + 14
-        bw1, bw2 = self.bw(p, "Folder…"), self.bw(p, "Other file…")
-        self.button(p, (X1 - bw2, y, X1, y + 30), "Other file…", self.pick_song_file, "otherfile")
-        self.button(p, (X1 - bw2 - 8 - bw1, y, X1 - bw2 - 8, y + 30), "Folder…", self.pick_library, "libfolder")
+        p.text(X, y + 15, _("Music library"), 13, "semi", anchor="w")
+        lw = p.tw(_("Music library"), 13, "semi") + 14
+        bw1, bw2 = self.bw(p, _("Folder…")), self.bw(p, _("Other file…"))
+        self.button(p, (X1 - bw2, y, X1, y + 30), _("Other file…"), self.pick_song_file, "otherfile")
+        self.button(p, (X1 - bw2 - 8 - bw1, y, X1 - bw2 - 8, y + 30), _("Folder…"), self.pick_library, "libfolder")
         sx1 = X1 - bw2 - bw1 - 24
         self.entry("songsearch", (max(X + lw + 140, sx1 - 220), y, sx1, y + 30), self.song_search, self.set_song_search)
         y += 46
@@ -1194,7 +1208,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         self.max_scroll = max(0, len(files) - rows)
         self.song_scroll = min(self.song_scroll, self.max_scroll)
         if not files:
-            p.text(X, y + 6, ("No music in " + folder) if folder else "Choose the folder of your music (Folder…).", 10,
+            p.text(X, y + 6, _("No music in {folder}").format(folder=folder) if folder else _("Choose the folder of your music (Folder…)."), 10,
                    fill=FAINT, width=X1 - X, lines=2)
         cur = os.path.normcase(self.state.get("song", ""))
         for i, f in enumerate(files[self.song_scroll:self.song_scroll + rows]):
@@ -1204,7 +1218,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                 p.pill(b, (255, 255, 255, 46))
             has = lyrics.lrc_path(f).exists()
             p.icon(X + 8, y + (ROW - 4) / 2, "note", 10, GOLD_HEX if on else FAINT)
-            tag = "lyrics" if has else ""
+            tag = _("lyrics") if has else ""
             tw = p.tw(tag, 8) + 12 if tag else 0
             p.text(X + 26, y + (ROW - 4) / 2, self.fit(Path(f).stem, 10, "semi" if on else "", X1 - X - 40 - tw), 10,
                    "semi" if on else "", fill=WHITE if on else DIM, anchor="w")
@@ -1227,26 +1241,27 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             p.text(SX, yy, self.song_busy, 11, "semi")
         elif self.song:
             s = self.song
-            p.text(SX, yy, "The song", 12, "semi")
+            p.text(SX, yy, self.fit(_("The song"), 12, "semi", sx1 - SX - 22), 12, "semi")
             p.rect((SX + 1, yy + 27, SX + 19, yy + 30), YELLOW + (255,))
             yy += 42
-            for k, v in (("Length", fmt_t(s.duration)), ("Tempo", f"{s.tempo:.0f} BPM"), ("Beats", f"{len(s.beats)}"),
-                         ("Lyrics", self.lyric_label())):
-                p.text(SX, yy, k, 9, fill=FAINT)
+            for k, v in ((_("Length"), fmt_t(s.duration)), (_("Tempo"), f"{s.tempo:.0f} BPM"), (_("Beats"), f"{len(s.beats)}"),
+                         (_("Lyrics"), self.lyric_label())):
+                p.text(SX, yy, self.fit(k, 9, "", 74), 9, fill=FAINT)
                 p.text(SX + 80, yy, self.fit(v, 10, "semi", sx1 - SX - 100), 10, "semi")
                 yy += 24
             gh = min(110, sy1 - yy - 60)
             if gh > 30:
                 self.energy_graph(p, (SX, yy + 8, sx1 - 22, yy + 8 + gh), 0, s.duration)
-                p.text(SX, yy + 14 + gh, "loudness: cuts come faster where it is high", 8, fill=FAINT)
+                p.text(SX, yy + 14 + gh, _("loudness: cuts come faster where it is high"), 8, fill=FAINT,
+                       width=sx1 - SX - 22, lines=2)
             if self.message:
                 p.text(SX, sy1 - 46, self.message, 9, fill="#ff9f9f" if self.message.startswith("⚠") else DIM,
                        width=sx1 - SX - 22, lines=2)
         else:
-            p.text(SX, yy, "Choose a song on the left.", 11, "semi")
-            p.text(SX, yy + 28, "Its beats, tempo and loud parts are found by themselves, and its lyrics are looked "
-                                "up online.", 9, fill=DIM, width=sx1 - SX - 22, lines=4)
-        self.big_button(p, w, h, "Next: Videos", lambda: self.show_page("videos"), bool(self.song), "next")
+            p.text(SX, yy, _("Choose a song on the left."), 11, "semi", width=sx1 - SX - 22, lines=2)
+            p.text(SX, yy + 44, _("Its beats, tempo and loud parts are found by themselves, and its lyrics are looked "
+                                  "up online."), 9, fill=DIM, width=sx1 - SX - 22, lines=4)
+        self.big_button(p, w, h, _("Next: Videos"), lambda: self.show_page("videos"), bool(self.song), "next")
         self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "folder", self.pick_library, "rb")
 
     def set_song_search(self, text, final):
@@ -1255,10 +1270,12 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             self.redraw_later()
 
     def lyric_label(self) -> str:
-        return {"file": "from the .lrc file", "found": "found online", "plain": "found online (no times)",
-                "pasted": "pasted, timed by you", "none": "none found", "instrumental": "instrumental",
-                "busy": "looking…", "offline": "lrclib.net unreachable"}.get(self.lyric_state, "—") + (
-            f" · {len(self.lines)} lines" if self.lines else "")
+        label = {"file": _("from the .lrc file"), "found": _("found online"), "plain": _("found online (no times)"),
+                 "pasted": _("pasted, timed by you"), "none": _("none found"), "instrumental": _("instrumental"),
+                 "busy": _("looking…"), "offline": _("lrclib.net unreachable")}.get(self.lyric_state, "—")
+        if self.lines:
+            label += " · " + ngettext("{n} line", "{n} lines", len(self.lines)).format(n=len(self.lines))
+        return label
 
     def energy_graph(self, p, box, t0, t1, beats=False):
         """The song's loudness from t0 to t1 in box (a filled curve), the beats as ticks."""
@@ -1296,20 +1313,20 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         p.glass(box, 20, tint=PANEL_TINT)
         X, X1 = px0 + 24, px1 - 24
         y = py0 + 20
-        p.text(X, y + 15, "Videos", 13, "semi", anchor="w")
-        b1, b2 = self.bw(p, "Add videos…", icon=True), self.bw(p, "Add a folder…")
-        self.button(p, (X1 - b1, y, X1, y + 30), "Add videos…", self.add_videos, "addv", main=True, icon="add")
-        self.button(p, (X1 - b1 - 8 - b2, y, X1 - b1 - 8, y + 30), "Add a folder…", self.add_folder, "addf")
+        p.text(X, y + 15, _("Videos"), 13, "semi", anchor="w")
+        b1, b2 = self.bw(p, _("Add videos…"), icon=True), self.bw(p, _("Add a folder…"))
+        self.button(p, (X1 - b1, y, X1, y + 30), _("Add videos…"), self.add_videos, "addv", main=True, icon="add")
+        self.button(p, (X1 - b1 - 8 - b2, y, X1 - b1 - 8, y + 30), _("Add a folder…"), self.add_folder, "addf")
         vids = self.state["videos"]
         if vids:
-            b3 = self.bw(p, "Remove all")
+            b3 = self.bw(p, _("Remove all"))
             bx = X1 - b1 - 8 - b2 - 8
-            self.button(p, (bx - b3, y, bx, y + 30), "Remove all", self.remove_all_videos, "rmall")
+            self.button(p, (bx - b3, y, bx, y + 30), _("Remove all"), self.remove_all_videos, "rmall")
         y += 48
         if not vids:
-            p.text(X, y, "Add the videos to cut from: recordings, compilations, trailers… Each one is studied once "
-                         "(its scenes, how lively each moment is, black bars) and the best moments are put on the "
-                         "beats.", 10, fill=DIM, width=X1 - X, lines=4)
+            p.text(X, y, _("Add the videos to cut from: recordings, compilations, trailers… Each one is studied once "
+                           "(its scenes, how lively each moment is, black bars) and the best moments are put on the "
+                           "beats."), 10, fill=DIM, width=X1 - X, lines=4)
         TH = 54
         fit = max(1, int((py1 - 12 - y + 10) // (TH + 10)))
         if len(vids) > fit:                                  # leave a row for the "above / more" hints
@@ -1318,12 +1335,12 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         self.vid_scroll = min(self.vid_scroll, self.max_vid_scroll)
         first = self.vid_scroll
         if first:
-            p.text(X1, y - 12, f"{first} above (wheel)", 9, fill=FAINT, anchor="e")
+            p.text(X1, y - 12, _("{n} above (wheel)").format(n=first), 9, fill=FAINT, anchor="e")
         for i, v in enumerate(vids):
             if i < first:
                 continue
             if i >= first + fit:
-                p.text(X, y, f"+ {len(vids) - i} more (wheel)", 9, fill=FAINT)
+                p.text(X, y, _("+ {n} more (wheel)").format(n=len(vids) - i), 9, fill=FAINT)
                 break
             st = self.studies.get(v)
             col = VIDEO_COLORS[i % len(VIDEO_COLORS)]
@@ -1337,20 +1354,22 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             p.text(tx, y + 6, self.fit(Path(v).name, 10, "semi", X1 - tx - 50), 10, "semi")
             if st:
                 usable = st.usable
-                info = (f"{fmt_t(st.duration)}  ·  {len(st.scenes)} scenes  ·  {fmt_t(usable)} usable  ·  "
-                        f"{st.width}×{st.height}")
+                parts = [fmt_t(st.duration), ngettext("{n} scene", "{n} scenes", len(st.scenes)).format(n=len(st.scenes)),
+                         _("{time} usable").format(time=fmt_t(usable)), f"{st.width}×{st.height}"]
                 if st.crop != [0.0, 0.0, 1.0, 1.0]:
-                    info += "  ·  black bars cut"
+                    parts.append(_("black bars cut"))
+                info = "  ·  ".join(parts)
                 p.text(tx, y + 28, self.fit(info, 9, "", X1 - tx - 50), 9, fill=DIM)
             elif v in self.study_prog:
                 f = self.study_prog[v]
-                p.text(tx, y + 28, f"Studying… {f * 100:.0f} %", 9, fill=GOLD_HEX)
-                bx0, bx1 = tx + 120, min(X1 - 50, tx + 360)
+                stext = _("Studying… {pct} %").format(pct=f"{f * 100:.0f}")
+                p.text(tx, y + 28, stext, 9, fill=GOLD_HEX)
+                bx0, bx1 = tx + p.tw(stext, 9) + 12, min(X1 - 50, tx + 360)
                 p.pill((bx0, y + 33, bx1, y + 39), (255, 255, 255, 30))
                 if f > 0.01:
                     p.pill((bx0, y + 33, bx0 + max(6, (bx1 - bx0) * f), y + 39), YELLOW + (255,))
             else:
-                p.text(tx, y + 28, "⚠ " + self.study_err.get(v, "not read"), 9, fill="#ff9f9f")
+                p.text(tx, y + 28, self.fit("⚠ " + self.study_err.get(v, _("not read")), 9, "", X1 - tx - 50), 9, fill="#ff9f9f")
             cb = (X1 - 30, y + TH / 2 - 14, X1 - 2, y + TH / 2 + 14)
             p.icon((cb[0] + cb[2]) / 2, (cb[1] + cb[3]) / 2, "close", 9, DIM)
             self.hits.append((cb, lambda v=v: self.remove_video(v), f"rmv:{v}"))
@@ -1358,10 +1377,12 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         total = sum(s.usable for s in self.ready_studies())
         extra = []
         if self.song:
-            extra.append(f"{fmt_t(total)} of usable footage for a {fmt_t(self.song.duration)} song."
-                         + ("  More footage gives more variety." if total < self.song.duration * 2 else ""))
+            fmts = dict(total=fmt_t(total), song=fmt_t(self.song.duration))
+            extra.append(_("{total} of usable footage for a {song} song.  More footage gives more variety.").format(**fmts)
+                         if total < self.song.duration * 2 else
+                         _("{total} of usable footage for a {song} song.").format(**fmts))
         self.right_panel(p, w, h, extra)
-        self.big_button(p, w, h, "Next: Lyrics", lambda: self.show_page("lyrics"), True, "next")
+        self.big_button(p, w, h, _("Next: Lyrics"), lambda: self.show_page("lyrics"), True, "next")
         self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "add", self.add_videos, "rb")
 
     def thumb_img(self, st: Study, i: int, Wp: int, Hp: int):
@@ -1396,13 +1417,13 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         p.glass(box, 20, tint=PANEL_TINT)
         X, X1 = px0 + 24, px1 - 24
         y = py0 + 20
-        p.text(X, y + 15, "Lyrics", 13, "semi", anchor="w")
+        p.text(X, y + 15, _("Lyrics"), 13, "semi", anchor="w")
         tapping = self.tap is not None
-        acts = [("Find online", self.find_online, "find", False),
-                ("Guess times", self.line_up, "lineup", False),
-                ("Stop" if tapping else "Tap along", self.stop_tap if tapping else self.start_tap, "tap",
+        acts = [(_("Find online"), self.find_online, "find", False),
+                (_("Guess times"), self.line_up, "lineup", False),
+                (_("Stop") if tapping else _("Tap along"), self.stop_tap if tapping else self.start_tap, "tap",
                  tapping or self.lyric_state in ("none", "pasted", "")),
-                ("No lyrics" if self.lyric_state != "instrumental" else "Has lyrics", self.set_instrumental, "instr",
+                (_("No lyrics") if self.lyric_state != "instrumental" else _("Has lyrics"), self.set_instrumental, "instr",
                  False)]
         ax = X1
         for label, fn, key, main in reversed(acts):
@@ -1411,23 +1432,24 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             ax -= bw + 8
         y += 46
         if not self.song:
-            p.text(X, y, "Choose a song first.", 10, fill=DIM)
+            p.text(X, y, _("Choose a song first."), 10, fill=DIM)
             self.right_panel(p, w, h)
             return
         if tapping:
             self.layout_tap(p, (X, y, X1, py1 - 20))
         else:
             # timing nudge
-            p.text(X, y + 14, "Timing", 9, fill=FAINT, anchor="w")
-            nx = X + 60
+            tl = _("Timing")
+            p.text(X, y + 14, tl, 9, fill=FAINT, anchor="w")
+            nx = X + max(60, p.tw(tl, 9) + 12)
             for label, dt in (("− 0.5 s", -0.5), ("− 0.1 s", -0.1), ("+ 0.1 s", 0.1), ("+ 0.5 s", 0.5)):
                 bw = self.bw(p, label, 8)
                 self.button(p, (nx, y, nx + bw, y + 28), label, lambda dt=dt: self.nudge(dt), f"n{dt}", size=8)
                 nx += bw + 6
-            p.text(nx + 10, y + 14, self.fit("earlier / later, every line", 8, "", X1 - nx - 140), 8, fill=FAINT,
+            p.text(nx + 10, y + 14, self.fit(_("earlier / later, every line"), 8, "", X1 - nx - 140), 8, fill=FAINT,
                    anchor="w")
             playing = self.play is not None
-            pl = "■  Stop" if playing else "▶  Play"
+            pl = _("■  Stop") if playing else _("▶  Play")
             bw = self.bw(p, pl, 8)
             self.button(p, (X1 - bw, y, X1, y + 28), pl, self.stop_play if playing else
                         lambda: self.play_from(self.lines[self.sel_line].t - 2.0 if 0 <= self.sel_line < len(self.lines)
@@ -1440,23 +1462,23 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             else:
                 self._strip = None
             if self.lyric_state == "instrumental":
-                p.text(X, y + 6, "Instrumental: the video has no lyrics. (“Has lyrics” to add some.)", 10, fill=DIM,
+                p.text(X, y + 6, _("Instrumental: the video has no lyrics. (“Has lyrics” to add some.)"), 10, fill=DIM,
                        width=X1 - X, lines=2)
             else:
                 t = self.lyric_widget()
                 self.widgets.append((t.frame, (X, y, X1, py1 - 20)))
-        hint = {"none": "Paste the lyrics in the box (one line per sung line), then Tap along: the song plays and you "
-                        "press Space as each line starts. Lines with [mm:ss.xx] times are used as they are.",
-                "pasted": "Your times. Drag a line on the timeline (its middle moves it, its ends change when it starts "
-                          "and stops), Play to hear it, edit a time in the box, or Tap along again.",
-                "found": "Found on lrclib.net and saved as a .lrc next to the song. Drag a line on the timeline to "
-                         "change when it shows (middle: move, ends: start / stop), or edit the box: saved by itself.",
-                "file": "From the .lrc next to the song. Drag a line on the timeline to change when it shows (middle: "
-                        "move, ends: start / stop). Play to hear it; while playing, Space starts the chosen line. "
-                        "Wheel: scroll, Ctrl + wheel: zoom."}.get(
+        hint = {"none": _("Paste the lyrics in the box (one line per sung line), then Tap along: the song plays and you "
+                          "press Space as each line starts. Lines with [mm:ss.xx] times are used as they are."),
+                "pasted": _("Your times. Drag a line on the timeline (its middle moves it, its ends change when it starts "
+                            "and stops), Play to hear it, edit a time in the box, or Tap along again."),
+                "found": _("Found on lrclib.net and saved as a .lrc next to the song. Drag a line on the timeline to "
+                           "change when it shows (middle: move, ends: start / stop), or edit the box: saved by itself."),
+                "file": _("From the .lrc next to the song. Drag a line on the timeline to change when it shows (middle: "
+                          "move, ends: start / stop). Play to hear it; while playing, Space starts the chosen line. "
+                          "Wheel: scroll, Ctrl + wheel: zoom.")}.get(
             self.lyric_state, "")
-        self.right_panel(p, w, h, [f"Lyrics: {self.lyric_label()}", hint])
-        self.big_button(p, w, h, "Next: Plan", lambda: self.show_page("plan"), True, "next")
+        self.right_panel(p, w, h, [_("Lyrics: {state}").format(state=self.lyric_label()), hint])
+        self.big_button(p, w, h, _("Next: Plan"), lambda: self.show_page("plan"), True, "next")
         self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "refresh", self.find_online, "rb")
 
     def layout_tap(self, p, box):
@@ -1465,8 +1487,10 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         tp, lines = self.tap, self.tap_lines
         i = tp["i"]
         el = time.perf_counter() - tp["t0"] if tp.get("t0") else 0.0
-        p.text(X, y0 + 4, (f"{fmt_t(el)} / {fmt_t(self.song.duration)}" if tp["ready"] else "Getting the song ready…")
-               + f"     ·     line {min(i + 1, len(lines))} of {len(lines)}", 10, fill=DIM)
+        p.text(X, y0 + 4, self.fit((f"{fmt_t(el)} / {fmt_t(self.song.duration)}" if tp["ready"]
+                                    else _("Getting the song ready…"))
+                                   + "     ·     " + _("line {i} of {n}").format(i=min(i + 1, len(lines)), n=len(lines)),
+                                   10, "", X1 - X), 10, fill=DIM)
         if tp["ready"] and self.song.duration:
             p.pill((X, y0 + 30, X1, y0 + 36), (255, 255, 255, 30))
             p.pill((X, y0 + 30, X + max(6, (X1 - X) * min(1, el / self.song.duration)), y0 + 36), YELLOW + (255,))
@@ -1479,9 +1503,9 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                 p.text((X + X1) / 2, cy + dy, self.fit(txt, size, weight, X1 - X - 40), size, weight, fill=fill,
                        anchor="center")
         if i >= len(lines):
-            p.text((X + X1) / 2, cy, "Every line is timed.", 20, "semi", fill=GOLD_HEX, anchor="center")
-        p.text((X + X1) / 2, y1 - 20, "Space: this line starts now     ·     Esc: stop (the lines tapped so far are kept)",
-               9, fill=FAINT, anchor="center")
+            p.text((X + X1) / 2, cy, self.fit(_("Every line is timed."), 20, "semi", X1 - X), 20, "semi", fill=GOLD_HEX, anchor="center")
+        p.text((X + X1) / 2, y1 - 20, self.fit(_("Space: this line starts now     ·     Esc: stop (the lines tapped so far are kept)"),
+                                               9, "", X1 - X), 9, fill=FAINT, anchor="center")
 
     # -- Plan
     def view_span(self) -> float:
@@ -1492,24 +1516,25 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         p.glass(box, 20, tint=PANEL_TINT)
         X, X1 = px0 + 24, px1 - 24
         y = py0 + 20
-        p.text(X, y + 15, "Cuts", 13, "semi", anchor="w")
+        p.text(X, y + 15, _("Cuts"), 13, "semi", anchor="w")
         # pace pills + shuffle
-        sw = self.bw(p, "Shuffle", icon=True)
-        self.button(p, (X1 - sw, y, X1, y + 30), "Shuffle", lambda: self.replan(shuffle=True), "shuffle",
+        sw = self.bw(p, _("Shuffle"), icon=True)
+        self.button(p, (X1 - sw, y, X1, y + 30), _("Shuffle"), lambda: self.replan(shuffle=True), "shuffle",
                     icon="refresh")
         px = X1 - sw - 16
         for name in reversed(list(PACES)):
-            bw = p.tw(name, 9, "semi") + 26
-            self.pill_button(p, (px - bw, y, px, y + 30), name, lambda n=name: self.set_pace(n), f"pace:{name}",
+            shown = _(PACE_NAMES.get(name, name))
+            bw = p.tw(shown, 9, "semi") + 26
+            self.pill_button(p, (px - bw, y, px, y + 30), shown, lambda n=name: self.set_pace(n), f"pace:{name}",
                              on=self.state.get("pace", "Normal") == name)
             px -= bw + 6
-        p.text(px - 6, y + 15, "Pace", 9, fill=FAINT, anchor="e")
+        p.text(px - 6, y + 15, _("Pace"), 9, fill=FAINT, anchor="e")
         y += 46
         if not self.song:
-            p.text(X, y, "Choose a song first.", 10, fill=DIM)
+            p.text(X, y, _("Choose a song first."), 10, fill=DIM)
             return self.right_panel(p, w, h)
         if not self.pieces or not any(q.video for q in self.pieces):
-            msg = ("Studying the videos…" if self.study_prog else "Add videos to cut from (Videos).")
+            msg = (_("Studying the videos…") if self.study_prog else _("Add videos to cut from (Videos)."))
             p.text(X, y, msg, 10, fill=DIM)
             return self.right_panel(p, w, h)
         song = self.song
@@ -1536,8 +1561,8 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         y += oh + 22
         # close-up: pieces as pictures, beats as ticks
         ch = 96
-        p.text(X, y - 4, f"{fmt_t(self.view_t0)} – {fmt_t(self.view_t0 + span)}   (wheel: move along the song)", 8,
-               fill=FAINT)
+        p.text(X, y - 4, _("{a} – {b}   (wheel: move along the song)").format(
+            a=fmt_t(self.view_t0), b=fmt_t(self.view_t0 + span)), 8, fill=FAINT)
         y += 14
         cb = (X, y, X1, y + ch)
         tx = lambda t: X + (X1 - X) * (t - self.view_t0) / span
@@ -1580,25 +1605,31 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                     p.composite(im, p.K(X), p.K(y))
             ix = X + pw + 20
             p.text(ix, y, self.fit(Path(q.video).name, 11, "semi", X1 - ix), 11, "semi")
-            p.text(ix, y + 24, f"song {fmt_t(q.t0)}.{int(q.t0 * 10) % 10} → {q.length:.2f} s   ·   from "
-                               f"{fmt_t(q.src)}.{int(q.src * 10) % 10} in the video" + ("   ·   locked" if q.locked else ""),
-                   9, fill=DIM)
+            info = dict(start=f"{fmt_t(q.t0)}.{int(q.t0 * 10) % 10}", length=f"{q.length:.2f}",
+                        src=f"{fmt_t(q.src)}.{int(q.src * 10) % 10}")
+            p.text(ix, y + 24, self.fit(
+                _("song {start} → {length} s   ·   from {src} in the video   ·   locked").format(**info) if q.locked
+                else _("song {start} → {length} s   ·   from {src} in the video").format(**info), 9, "", X1 - ix),
+                9, fill=DIM)
             ay = y + 56
             ax = ix
-            for label, fn, key, main in (("Swap", lambda: self.swap(self.sel), "swap", True),
-                                         ("Unlock" if q.locked else "Lock", lambda: self.lock(self.sel), "lock", False),
-                                         ("Watch here", lambda: self.watch_here(q.t0), "watchhere", False)):
+            for label, fn, key, main in ((_("Swap"), lambda: self.swap(self.sel), "swap", True),
+                                         (_("Unlock") if q.locked else _("Lock"), lambda: self.lock(self.sel), "lock", False),
+                                         (_("Watch here"), lambda: self.watch_here(q.t0), "watchhere", False)):
                 bw = self.bw(p, label)
                 self.button(p, (ax, ay, ax + bw, ay + 32), label, fn, f"pa:{key}", main=main)
                 ax += bw + 8
         else:
-            p.text(X, y, "Click a piece to swap it for another, lock it (Shuffle keeps it), or watch that moment.",
+            p.text(X, y, _("Click a piece to swap it for another, lock it (Shuffle keeps it), or watch that moment."),
                    9, fill=FAINT, width=X1 - X, lines=2)
         missing = sum(1 for q in self.pieces if not q.video)
-        self.right_panel(p, w, h, [f"{len(self.pieces)} cuts from {len(self.ready_studies())} videos"
-                                   + (f", {missing} without a piece (add videos)" if missing else "") + ".",
-                                   "Lively scenes go to loud parts, calm ones to quiet parts. Pace: how often it cuts."])
-        self.big_button(p, w, h, "Next: Look", lambda: self.show_page("look"), True, "next")
+        nums = dict(cuts=ngettext("{n} cut", "{n} cuts", len(self.pieces)).format(n=len(self.pieces)),
+                    videos=ngettext("{n} video", "{n} videos", len(self.ready_studies())).format(n=len(self.ready_studies())),
+                    missing=missing)
+        self.right_panel(p, w, h, [_("{cuts} from {videos}, {missing} without a piece (add videos).").format(**nums)
+                                   if missing else _("{cuts} from {videos}.").format(**nums),
+                                   _("Lively scenes go to loud parts, calm ones to quiet parts. Pace: how often it cuts.")])
+        self.big_button(p, w, h, _("Next: Look"), lambda: self.show_page("look"), True, "next")
         self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "watch",
                           lambda: self.watch_here(self.view_t0 + 2), "rb")
 
@@ -1619,8 +1650,8 @@ class MusicVideoPage(CanvasPage, tk.Frame):
     def slider(self, p, x, y, w, label, path, lo, hi, step=0.01, fmt="{:.2f}", scale=1.0, value=None, apply=None):
         v = self.get(path, lo) if value is None else value
         v = min(hi, max(lo, v))
-        p.text(x, y + 11, label, 9, fill=DIM, anchor="w")
-        tx0, tx1 = x + 104, x + w - 46
+        p.text(x, y + 11, self.fit(label, 9, "", 118), 9, fill=DIM, anchor="w")
+        tx0, tx1 = x + 124, x + w - 46
         p.pill((tx0, y + 8, tx1, y + 14), (255, 255, 255, 40))
         p.text(x + w, y + 11, fmt(v) if callable(fmt) else fmt.format(v * scale), 9, fill=WHITE, anchor="e")
         dflt = self.defaults
@@ -1659,7 +1690,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         return x + 28
 
     def pick_color(self, path):
-        got = colorchooser.askcolor(color=self.get(path, "#ffffff") or "#ffffff", parent=self, title="Colour")
+        got = colorchooser.askcolor(color=self.get(path, "#ffffff") or "#ffffff", parent=self, title=_("Colour"))
         if got and got[1]:
             self.put(path, got[1].lower())
 
@@ -1678,7 +1709,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         """A row of choices for one setting: label, then (text, value) pills."""
         cur = self.get(path, options[0][1]) if cur is None else cur
         if label:
-            p.text(x, y + 13, label, 8, fill=FAINT, anchor="w")
+            p.text(x, y + 13, self.fit(label, 8, "", 52), 8, fill=FAINT, anchor="w")
             x += 56
         for text, val in options:
             b = (x, y, x + p.tw(text, size, "semi") + 16, y + 26)
@@ -1694,7 +1725,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         X, X1 = px0 + 24, px1 - 24
         y = py0 + 20
         if not self.song:
-            p.text(X, y, "Choose a song first.", 10, fill=DIM)
+            p.text(X, y, _("Choose a song first."), 10, fill=DIM)
             return self.right_panel(p, w, h)
         # the still
         pw = X1 - X
@@ -1711,11 +1742,11 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                 self.drags.append(((ix, y, ix + pw, y + ph), PlaceDrag(self, (ix, y, pw, ph), self._overlay)))
         else:
             p.rect((ix, y, ix + pw, y + ph), (0, 0, 0, 90))
-            p.text(ix + pw / 2, y + ph / 2, "Drawing the preview…", 10, fill=DIM, anchor="center")
+            p.text(ix + pw / 2, y + ph / 2, _("Drawing the preview…"), 10, fill=DIM, anchor="center")
         y += ph + 10
         # preview time
         t = self.preview_t()
-        p.text(X, y + 11, "Preview at", 9, fill=DIM, anchor="w")
+        p.text(X, y + 11, self.fit(_("Preview at"), 9, "", 98), 9, fill=DIM, anchor="w")
         tx0, tx1 = X + 104, X1 - 54
         self.energy_graph(p, (tx0, y, tx1, y + 22), 0, self.song.duration)
         p.text(X1, y + 11, fmt_t(t), 9, anchor="e")
@@ -1727,16 +1758,16 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         # beat + frame, under the picture
         cw = (X1 - X - 30) / 2
         c2 = X + cw + 30
-        p.text(X, y, "BEAT", 9, "semi", fill=GOLD_HEX)
-        p.text(c2, y, "FRAME", 9, "semi", fill=GOLD_HEX)
+        p.text(X, y, self.fit(_("BEAT"), 9, "semi", cw), 9, "semi", fill=GOLD_HEX)
+        p.text(c2, y, self.fit(_("FRAME"), 9, "semi", cw), 9, "semi", fill=GOLD_HEX)
         y += 20
-        self.slider(p, X, y + 2, cw, "Flash", "beat.flash", 0, 0.5, 0.01)
-        nx = self.toggle(p, c2, y, "Cinema bars", "cinema.on")
-        p.text(nx + 2, y + 13, self.fit("black bands; the lyrics sit in the bottom one", 8, "", X1 - nx - 2), 8,
+        self.slider(p, X, y + 2, cw, _("Flash"), "beat.flash", 0, 0.5, 0.01)
+        nx = self.toggle(p, c2, y, _("Cinema bars"), "cinema.on")
+        p.text(nx + 2, y + 13, self.fit(_("black bands; the lyrics sit in the bottom one"), 8, "", X1 - nx - 2), 8,
                fill=FAINT, anchor="w")
         y += 32
-        self.slider(p, X, y, cw, "Punch", "beat.punch", 0, 0.06, 0.001, "{:.0f}", 1000)
-        p.text(c2, y + 11, self.fit("Drag the visualizer or the lyrics on the picture to place them.", 8, "",
+        self.slider(p, X, y, cw, _("Punch"), "beat.punch", 0, 0.06, 0.001, "{:.0f}", 1000)
+        p.text(c2, y + 11, self.fit(_("Drag the visualizer or the lyrics on the picture to place them."), 8, "",
                                     X1 - c2), 8, fill=FAINT, anchor="w")
         # right: tabs
         side = self.side_box(w, h)
@@ -1744,7 +1775,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         p.glass(side, 16, tint=(10, 8, 30, 90))
         SX, SX1 = sx0 + 18, sx1 - 18
         yy = sy0 + 14
-        tabs = [("Visualizer", "visualizer"), ("Logo", "logo"), ("Lyrics", "lyrics"), ("Video", "video")]
+        tabs = [(_("Visualizer"), "visualizer"), (_("Logo"), "logo"), (_("Lyrics"), "lyrics"), (_("Video"), "video")]
         tw = (SX1 - SX - 3 * 4) / 4
         for i, (label, key) in enumerate(tabs):
             b = (SX + i * (tw + 4), yy, SX + i * (tw + 4) + tw, yy + 28)
@@ -1752,7 +1783,7 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                              size=8)
         yy += 42
         getattr(self, f"look_{self.look_tab}")(p, SX, SX1, yy, sy1)
-        self.big_button(p, w, h, "Next: Render", lambda: self.show_page("render"), True, "next")
+        self.big_button(p, w, h, _("Next: Render"), lambda: self.show_page("render"), True, "next")
         self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "watch", lambda: self.watch_here(self.preview_t()), "rb")
 
     def set_look_tab(self, key):
@@ -1760,25 +1791,25 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         self.redraw_later()
 
     def section(self, p, x, y, text):
-        p.text(x, y, text, 9, "semi", fill=GOLD_HEX)
+        p.text(x, y, self.fit(text, 9, "semi", 300), 9, "semi", fill=GOLD_HEX)
         return y + 18
 
     def look_visualizer(self, p, SX, SX1, yy, ybot):
-        nx = self.toggle(p, SX, yy, "Show", "visualizer.on")
-        self.toggle(p, nx, yy, "Ring", "visualizer.ring")
+        nx = self.toggle(p, SX, yy, _("Show"), "visualizer.on")
+        self.toggle(p, nx, yy, _("Ring"), "visualizer.ring")
         yy += 34
         place = self.get("visualizer.place", "free")
         place = "free" if place not in ("bottom-left", "bottom-right") else place
-        self.pills(p, SX, yy, SX1, "Place", "visualizer.place",
-                   [("Free (drag)", "free"), ("Bottom left", "bottom-left"), ("Bottom right", "bottom-right")],
+        self.pills(p, SX, yy, SX1, _("Place"), "visualizer.place",
+                   [(_("Free (drag)"), "free"), (_("Bottom left"), "bottom-left"), (_("Bottom right"), "bottom-right")],
                    cur=place)
         yy += 32
-        self.pills(p, SX, yy, SX1, "Shape", "visualizer.shape",
-                   [("Bars", "bars"), ("Blocks", "blocks"), ("Dots", "dots"), ("Wave", "wave")])
+        self.pills(p, SX, yy, SX1, _("Shape"), "visualizer.shape",
+                   [(_("Bars"), "bars"), (_("Blocks"), "blocks"), (_("Dots"), "dots"), (_("Wave"), "wave")])
         yy += 32
         mode = self.get("visualizer.colors", "one")
-        self.pills(p, SX, yy, SX1, "Colours", "visualizer.colors",
-                   [("One", "one"), ("Gradient", "gradient"), ("By level", "level"), ("Rainbow", "rainbow")])
+        self.pills(p, SX, yy, SX1, _("Colours"), "visualizer.colors",
+                   [(_("One"), "one"), (_("Gradient"), "gradient"), (_("By level"), "level"), (_("Rainbow"), "rainbow")])
         yy += 34
         if mode != "rainbow":
             two = mode in ("gradient", "level")
@@ -1792,17 +1823,17 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                 yy += 28
             yy += 4
         else:
-            p.text(SX, yy + 6, "Every colour around the circle, turning slowly.", 8, fill=FAINT)
+            p.text(SX, yy + 6, self.fit(_("Every colour around the circle, turning slowly."), 8, "", SX1 - SX), 8, fill=FAINT)
             yy += 26
-        for label, path, lo, hi, st, fmt, sc in (("Size", "visualizer.radius", 0.06, 0.3, 0.002, "{:.0f}", 100),
-                                                 ("Bar length", "visualizer.bar_len", 0.03, 0.25, 0.002, "{:.0f}", 100),
-                                                 ("Bars", "visualizer.bars", 24, 180, 4, "{:.0f}", 1),
-                                                 *((("Across", "visualizer.x", 0.05, 0.95, 0.005, "{:.0f} %", 100),
-                                                    ("Height", "visualizer.y", 0.08, 0.92, 0.005, "{:.0f} %", 100))
+        for label, path, lo, hi, st, fmt, sc in ((_("Size"), "visualizer.radius", 0.06, 0.3, 0.002, "{:.0f}", 100),
+                                                 (_("Bar length"), "visualizer.bar_len", 0.03, 0.25, 0.002, "{:.0f}", 100),
+                                                 (_("Bars"), "visualizer.bars", 24, 180, 4, "{:.0f}", 1),
+                                                 *(((_("Across"), "visualizer.x", 0.05, 0.95, 0.005, "{:.0f} %", 100),
+                                                    (_("Height"), "visualizer.y", 0.08, 0.92, 0.005, "{:.0f} %", 100))
                                                    if place == "free" else ()),
-                                                 ("Glow", "visualizer.glow", 0, 1, 0.01, "{:.2f}", 1),
-                                                 ("Pulse", "visualizer.pulse", 0, 0.2, 0.002, "{:.0f}", 100),
-                                                 ("Shade", "visualizer.backing", 0, 0.9, 0.01, "{:.2f}", 1)):
+                                                 (_("Glow"), "visualizer.glow", 0, 1, 0.01, "{:.2f}", 1),
+                                                 (_("Pulse"), "visualizer.pulse", 0, 0.2, 0.002, "{:.0f}", 100),
+                                                 (_("Shade"), "visualizer.backing", 0, 0.9, 0.01, "{:.2f}", 1)):
             if yy + 24 > ybot - 8:
                 break
             self.slider(p, SX, yy, SX1 - SX, label, path, lo, hi, st, fmt, sc)
@@ -1810,25 +1841,25 @@ class MusicVideoPage(CanvasPage, tk.Frame):
 
     def look_logo(self, p, SX, SX1, yy, ybot):
         logo = self.get("logo.path", "")
-        p.text(SX, yy + 6, self.fit(Path(logo).name if logo else "No logo: a plain disc in the circle", 9, "",
+        p.text(SX, yy + 6, self.fit(Path(logo).name if logo else _("No logo: a plain disc in the circle"), 9, "",
                                     SX1 - SX), 9, fill=DIM)
         yy += 24
-        bw = self.bw(p, "Choose…", 8)
-        self.button(p, (SX, yy, SX + bw, yy + 26), "Choose…", self.choose_logo, "logo", size=8)
+        bw = self.bw(p, _("Choose…"), 8)
+        self.button(p, (SX, yy, SX + bw, yy + 26), _("Choose…"), self.choose_logo, "logo", size=8)
         bx = SX + bw + 6
         if logo:
-            cw2 = self.bw(p, "None", 8)
-            self.button(p, (bx, yy, bx + cw2, yy + 26), "None", lambda: self.put("logo.path", ""), "nologo", size=8)
+            cw2 = self.bw(p, _("None"), 8)
+            self.button(p, (bx, yy, bx + cw2, yy + 26), _("None"), lambda: self.put("logo.path", ""), "nologo", size=8)
         yy += 36
-        self.pills(p, SX, yy, SX1, "Spin", "logo.spin", [("off", 0), ("2/min", 2), ("6/min", 6), ("20/min", 20)])
+        self.pills(p, SX, yy, SX1, _("Spin"), "logo.spin", [(_("off"), 0), ("2/min", 2), ("6/min", 6), ("20/min", 20)])
         yy += 34
-        self.slider(p, SX, yy, SX1 - SX, "Size", "logo.size", 0.5, 1.2, 0.01, "{:.0f} %", 100)
+        self.slider(p, SX, yy, SX1 - SX, _("Size"), "logo.size", 0.5, 1.2, 0.01, "{:.0f} %", 100)
         yy += 27
-        self.slider(p, SX, yy, SX1 - SX, "Beat bump", "logo.pulse", 0, 0.4, 0.005, "{:.0f} %", 100)
+        self.slider(p, SX, yy, SX1 - SX, _("Beat bump"), "logo.pulse", 0, 0.4, 0.005, "{:.0f} %", 100)
         yy += 27
-        self.slider(p, SX, yy, SX1 - SX, "Bar kick", "logo.kick", 0, 0.3, 0.005, "{:.0f} %", 100)
+        self.slider(p, SX, yy, SX1 - SX, _("Bar kick"), "logo.kick", 0, 0.3, 0.005, "{:.0f} %", 100)
         yy += 36
-        yy = self.section(p, SX, yy, "SHOWN (with the visualizer)")
+        yy = self.section(p, SX, yy, _("SHOWN (with the visualizer)"))
         dur = self.song.duration if self.song else 1.0
         start = float(self.get("visualizer.start", 0) or 0)
         end = float(self.get("visualizer.end", 0) or 0)
@@ -1840,21 +1871,21 @@ class MusicVideoPage(CanvasPage, tk.Frame):
 
         def set_end(v):
             self.put("visualizer.end", 0 if v >= dur - 0.25 else round(max(v, start + 0.5), 2))
-        for label, val, fn, key in (("From", start, set_start, "from"), ("Until", end, set_end, "until")):
-            hb = self.bw(p, "Here", 8)
+        for label, val, fn, key in ((_("From"), start, set_start, "from"), (_("Until"), end, set_end, "until")):
+            hb = self.bw(p, _("Here"), 8)
             self.slider(p, SX, yy, SX1 - SX - hb - 8, label, f"visualizer.{key}", 0, dur, 0.1,
                         lambda v, key=key: ("end" if key == "until" and v >= dur - 0.25 else fmt_t(v)),
                         value=val, apply=fn)
-            self.button(p, (SX1 - hb, yy - 2, SX1, yy + 24), "Here", lambda fn=fn: fn(here), f"here{key}", size=8)
+            self.button(p, (SX1 - hb, yy - 2, SX1, yy + 24), _("Here"), lambda fn=fn: fn(here), f"here{key}", size=8)
             yy += 30
-        self.slider(p, SX, yy, SX1 - SX, "Fade", "visualizer.fade", 0, 3, 0.1, "{:.1f} s")
+        self.slider(p, SX, yy, SX1 - SX, _("Fade"), "visualizer.fade", 0, 3, 0.1, "{:.1f} s")
         yy += 30
-        p.text(SX, yy, f"“Here” = the preview’s time ({fmt_t(here)}). Drag Preview at under the picture to pick it.",
+        p.text(SX, yy, _("“Here” = the preview’s time ({time}). Drag Preview at under the picture to pick it.").format(time=fmt_t(here)),
                8, fill=FAINT, width=SX1 - SX, lines=3)
 
     def look_lyrics(self, p, SX, SX1, yy, ybot):
-        nx = self.toggle(p, SX, yy, "Show", "lyrics.on")
-        for label, key in (("Text", "text"), ("Motion", "motion")):
+        nx = self.toggle(p, SX, yy, _("Show"), "lyrics.on")
+        for label, key in ((_("Text"), "text"), (_("Motion"), "motion")):
             b = (nx, yy, nx + p.tw(label, 8, "semi") + 18, yy + 26)
             self.pill_button(p, b, label, lambda k=key: self.set_lyrics_view(k), f"lv:{key}",
                              on=self.lyrics_view == key, size=8)
@@ -1862,40 +1893,40 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         yy += 36
         if self.lyrics_view == "motion":
             return self.look_lyric_motion(p, SX, SX1, yy, ybot)
-        p.text(SX, yy, "Text", 8, fill=FAINT)
+        p.text(SX, yy, _("Text"), 8, fill=FAINT)
         yy += 16
         self.swatches(p, SX, yy, "lyrics.color")
         yy += 32
-        p.text(SX, yy, "Sung words", 8, fill=FAINT)
+        p.text(SX, yy, _("Sung words"), 8, fill=FAINT)
         yy += 16
         self.swatches(p, SX, yy, "lyrics.active")
         yy += 34
-        self.slider(p, SX, yy, SX1 - SX, "Size", "lyrics.size", 0.025, 0.09, 0.001, "{:.0f}", 1000)
+        self.slider(p, SX, yy, SX1 - SX, _("Size"), "lyrics.size", 0.025, 0.09, 0.001, "{:.0f}", 1000)
         yy += 30
         free = self.get("lyrics.place", "auto") == "free"
-        self.pills(p, SX, yy, SX1, "Place", "lyrics.place", [("Auto", "auto"), ("Free (drag)", "free")])
+        self.pills(p, SX, yy, SX1, _("Place"), "lyrics.place", [(_("Auto"), "auto"), (_("Free (drag)"), "free")])
         yy += 32
         if free:
-            self.slider(p, SX, yy, SX1 - SX, "Across", "lyrics.x", 0.05, 0.95, 0.005, "{:.0f} %", 100)
+            self.slider(p, SX, yy, SX1 - SX, _("Across"), "lyrics.x", 0.05, 0.95, 0.005, "{:.0f} %", 100)
             yy += 27
         if free or not self.get("cinema.on", False):
-            self.slider(p, SX, yy, SX1 - SX, "Height", "lyrics.y", 0.04 if free else 0.5, 0.96, 0.005, "{:.0f} %",
+            self.slider(p, SX, yy, SX1 - SX, _("Height"), "lyrics.y", 0.04 if free else 0.5, 0.96, 0.005, "{:.0f} %",
                         100)
             yy += 27
         elif not free:
-            p.text(SX, yy + 4, "Auto: in the bottom cinema bar, beside the visualizer.", 8, fill=FAINT)
+            p.text(SX, yy + 4, self.fit(_("Auto: in the bottom cinema bar, beside the visualizer."), 8, "", SX1 - SX), 8, fill=FAINT)
             yy += 22
         yy += 8
-        yy = self.section(p, SX, yy, "WHEN")
-        self.slider(p, SX, yy, SX1 - SX, "Shown before", "lyrics.lead", 0, 1.5, 0.05, "{:.2f} s")
+        yy = self.section(p, SX, yy, _("WHEN"))
+        self.slider(p, SX, yy, SX1 - SX, _("Shown before"), "lyrics.lead", 0, 1.5, 0.05, "{:.2f} s")
         yy += 27
-        self.slider(p, SX, yy, SX1 - SX, "Kept after", "lyrics.stay", 0, 2, 0.05, "{:.2f} s")
+        self.slider(p, SX, yy, SX1 - SX, _("Kept after"), "lyrics.stay", 0, 2, 0.05, "{:.2f} s")
         yy += 27
-        self.slider(p, SX, yy, SX1 - SX, "Fade", "lyrics.fade", 0.02, 0.6, 0.01, "{:.2f} s")
+        self.slider(p, SX, yy, SX1 - SX, _("Fade"), "lyrics.fade", 0.02, 0.6, 0.01, "{:.2f} s")
         yy += 32
-        bw = self.bw(p, "Line times…", 8)
-        self.button(p, (SX, yy, SX + bw, yy + 26), "Line times…", lambda: self.show_page("lyrics"), "toly", size=8)
-        p.text(SX + bw + 8, yy + 13, self.fit("each line: on the Lyrics page", 8, "", SX1 - SX - bw - 8), 8,
+        bw = self.bw(p, _("Line times…"), 8)
+        self.button(p, (SX, yy, SX + bw, yy + 26), _("Line times…"), lambda: self.show_page("lyrics"), "toly", size=8)
+        p.text(SX + bw + 8, yy + 13, self.fit(_("each line: on the Lyrics page"), 8, "", SX1 - SX - bw - 8), 8,
                fill=FAINT, anchor="w")
 
     def set_lyrics_view(self, key):
@@ -1908,8 +1939,8 @@ class MusicVideoPage(CanvasPage, tk.Frame):
 
     def look_lyric_motion(self, p, SX, SX1, yy, ybot):
         """The lyrics' animation: a ready-made style (styles.json lyric_styles), then its values."""
-        yy = self.section(p, SX, yy, "STYLE")
-        names = [("Plain", "classic")] + [(n.title(), n) for n in self.defaults.get("lyric_styles", {})]
+        yy = self.section(p, SX, yy, _("STYLE"))
+        names = [(_("Plain"), "classic")] + [(n.title(), n) for n in self.defaults.get("lyric_styles", {})]
         cur = self.get("lyrics.style", "classic")
         x = SX
         for text, val in names:
@@ -1922,32 +1953,32 @@ class MusicVideoPage(CanvasPage, tk.Frame):
             x = b[2] + 4
         yy += 36
         if cur == "classic":
-            p.text(SX, yy, "Plain: the lines fade in and out and the sung words change colour, with no motion. "
-                   "The other styles move with the music.", 8, fill=FAINT, width=SX1 - SX, lines=4)
+            p.text(SX, yy, _("Plain: the lines fade in and out and the sung words change colour, with no motion. "
+                     "The other styles move with the music."), 8, fill=FAINT, width=SX1 - SX, lines=4)
             return
         if not render.has_libass():
-            p.text(SX, yy, "⚠ This ffmpeg can't draw subtitles (no libass): the lyrics are drawn plainly. An ffmpeg "
-                   "“full” build (gyan.dev) has it.", 8, fill=GOLD_HEX, width=SX1 - SX, lines=4)
+            p.text(SX, yy, _("⚠ This ffmpeg can't draw subtitles (no libass): the lyrics are drawn plainly. An ffmpeg "
+                     "“full” build (gyan.dev) has it."), 8, fill=GOLD_HEX, width=SX1 - SX, lines=4)
             yy += 52
-        self.pills(p, SX, yy, SX1, "Enter", "lyrics.enter",
-                   [("Fade", "fade"), ("Rise", "rise"), ("Zoom", "zoom"), ("Sung", "sung")])
+        self.pills(p, SX, yy, SX1, _("Enter"), "lyrics.enter",
+                   [(_("Fade"), "fade"), (_("Rise"), "rise"), (_("Zoom"), "zoom"), (_("Sung"), "sung")])
         yy += 34
-        for label, path, lo, hi, st, fmt, sc in (("Word pop", "lyrics.pop", 0, 0.4, 0.01, "{:.0f} %", 100),
-                                                 ("Beat bump", "lyrics.bump", 0, 0.15, 0.005, "{:.0f} %", 100),
-                                                 ("Glow", "lyrics.glow", 0, 1, 0.01, "{:.2f}", 1),
-                                                 ("Shake", "lyrics.shake", 0, 5, 0.1, "{:.1f}°", 1)):
+        for label, path, lo, hi, st, fmt, sc in ((_("Word pop"), "lyrics.pop", 0, 0.4, 0.01, "{:.0f} %", 100),
+                                                 (_("Beat bump"), "lyrics.bump", 0, 0.15, 0.005, "{:.0f} %", 100),
+                                                 (_("Glow"), "lyrics.glow", 0, 1, 0.01, "{:.2f}", 1),
+                                                 (_("Shake"), "lyrics.shake", 0, 5, 0.1, "{:.1f}°", 1)):
             self.slider(p, SX, yy, SX1 - SX, label, path, lo, hi, st, fmt, sc)
             yy += 27
         yy += 6
-        p.text(SX, yy, "Enter: how a line comes in (Rise and Zoom: word after word; Sung: each word when it is "
-               "sung). Word pop: a word grows as it is sung. Beat bump: on every beat, more in loud parts. Glow: "
-               "behind the sung words, in their colour. Shake: on each bar's first beat, loud parts only.",
+        p.text(SX, yy, _("Enter: how a line comes in (Rise and Zoom: word after word; Sung: each word when it is "
+                 "sung). Word pop: a word grows as it is sung. Beat bump: on every beat, more in loud parts. Glow: "
+                 "behind the sung words, in their colour. Shake: on each bar's first beat, loud parts only."),
                8, fill=FAINT, width=SX1 - SX, lines=max(1, int((ybot - 10 - yy) // 13)))
 
     def look_video(self, p, SX, SX1, yy, ybot):
         H = int(self.get("video.height", 1080))
         x = SX + 56
-        p.text(SX, yy + 13, "Size", 8, fill=FAINT, anchor="w")
+        p.text(SX, yy + 13, self.fit(_("Size"), 8, "", 52), 8, fill=FAINT, anchor="w")
         for label, (vw, vh) in (("1080p", (1920, 1080)), ("1440p", (2560, 1440)), ("4K", (3840, 2160))):
             b2 = (x, yy, x + p.tw(label, 8, "semi") + 18, yy + 26)
             self.pill_button(p, b2, label, lambda vw=vw, vh=vh: (self.put("video.width", vw),
@@ -1955,11 +1986,11 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                              f"res{vh}", on=H == vh, size=8)
             x = b2[2] + 4
         yy += 34
-        self.pills(p, SX, yy, SX1, "Frames", "video.fps", [("30 fps", 30), ("60 fps", 60)])
+        self.pills(p, SX, yy, SX1, _("Frames"), "video.fps", [(_("30 fps"), 30), (_("60 fps"), 60)])
         yy += 34
-        self.slider(p, SX, yy, SX1 - SX, "Quality", "video.quality", 14, 32, 1, "{:.0f}")
+        self.slider(p, SX, yy, SX1 - SX, _("Quality"), "video.quality", 14, 32, 1, "{:.0f}")
         yy += 26
-        p.text(SX, yy, "Quality: lower = better and bigger files.", 8, fill=FAINT, width=SX1 - SX, lines=2)
+        p.text(SX, yy, _("Quality: lower = better and bigger files."), 8, fill=FAINT, width=SX1 - SX, lines=2)
 
     # -- Render
     def layout_render(self, p, w, h):
@@ -1967,25 +1998,26 @@ class MusicVideoPage(CanvasPage, tk.Frame):
         p.glass(box, 20, tint=PANEL_TINT)
         X, X1 = px0 + 24, px1 - 24
         y = py0 + 20
-        p.text(X, y, "Render", 13, "semi")
+        p.text(X, y, _("Render"), 13, "semi")
         y += 40
         if not self.song:
-            p.text(X, y, "Choose a song first.", 10, fill=DIM)
+            p.text(X, y, _("Choose a song first."), 10, fill=DIM)
             return self.right_panel(p, w, h)
         st = self.style()
         vs = st.get("video", {})
-        rows = [("Song", Path(self.song.path).name),
-                ("Videos", ", ".join(Path(s.path).name for s in self.ready_studies()) or "none"),
-                ("Cuts", f"{len(self.pieces)}  ·  pace {self.state.get('pace', 'Normal')}"),
-                ("Lyrics", self.lyric_label()),
-                ("Logo", Path(st.get("logo", {}).get("path") or "").name or "none"),
-                ("Picture", f"{vs.get('width')}×{vs.get('height')}, {vs.get('fps')} fps")]
+        pace = self.state.get("pace", "Normal")
+        rows = [(_("Song"), Path(self.song.path).name),
+                (_("Videos"), ", ".join(Path(s.path).name for s in self.ready_studies()) or _("none")),
+                (_("Cuts"), _("{n}  ·  pace {pace}").format(n=len(self.pieces), pace=_(PACE_NAMES.get(pace, pace)))),
+                (_("Lyrics"), self.lyric_label()),
+                (_("Logo"), Path(st.get("logo", {}).get("path") or "").name or _("none")),
+                (_("Picture"), _("{w}×{h}, {fps} fps").format(w=vs.get("width"), h=vs.get("height"), fps=vs.get("fps")))]
         for k, v in rows:
-            p.text(X, y, k, 9, fill=FAINT)
+            p.text(X, y, self.fit(k, 9, "", 84), 9, fill=FAINT)
             p.text(X + 90, y, self.fit(v, 10, "semi", X1 - X - 90), 10, "semi")
             y += 26
         y += 10
-        p.text(X, y + 15, "Name", 9, fill=FAINT, anchor="w")
+        p.text(X, y + 15, self.fit(_("Name"), 9, "", 84), 9, fill=FAINT, anchor="w")
         self.entry("outname", (X + 90, y, X1, y + 30), self.out_name(), self.set_out_name)
         y += 38
         p.text(X + 90, y, self.fit(str(self.out_path()), 8, "", X1 - X - 90), 8, fill=FAINT)
@@ -1998,22 +2030,24 @@ class MusicVideoPage(CanvasPage, tk.Frame):
                 p.pill((X, y, X + max(12, (X1 - X) * f), y + 12), YELLOW + (255,))
             el = time.time() - r["t0"]
             left = el / f - el if f > 0.02 else None
-            p.text(X, y + 22, f"{f * 100:.0f} %   ·   {r['text']}" + (f"   ·   about {fmt_t(left)} left" if left else ""),
-                   9, fill=DIM)
+            line = _("{pct} %").format(pct=f"{f * 100:.0f}") + "   ·   " + r["text"]
+            if left:
+                line += "   ·   " + _("about {time} left").format(time=fmt_t(left))
+            p.text(X, y + 22, self.fit(line, 9, "", X1 - X), 9, fill=DIM)
         elif self.rendered and Path(self.rendered).exists():
-            p.text(X, y, "Finished: " + Path(self.rendered).name, 11, "semi", fill=GOLD_HEX)
+            p.text(X, y, self.fit(_("Finished: {name}").format(name=Path(self.rendered).name), 11, "semi", X1 - X), 11, "semi", fill=GOLD_HEX)
             ax = X
-            for label, fn, key in (("Watch", lambda: os.startfile(self.rendered), "watchout"),
-                                   ("Open folder", lambda: os.startfile(str(Path(self.rendered).parent)), "openout")):
+            for label, fn, key in ((_("Watch"), lambda: os.startfile(self.rendered), "watchout"),
+                                   (_("Open folder"), lambda: os.startfile(str(Path(self.rendered).parent)), "openout")):
                 bw = self.bw(p, label)
                 self.button(p, (ax, y + 28, ax + bw, y + 60), label, fn, key, main=key == "watchout")
                 ax += bw + 8
         self.right_panel(p, w, h, ["" if self.ready_to_render() else self.not_ready_text(),
-                                   "Each cut lands on its beat's frame; the GPU encodes when there is one."])
+                                   _("Each cut lands on its beat's frame; the GPU encodes when there is one.")])
         if r:
-            self.big_button(p, w, h, "Stop", self.cancel_render, True, "stop")
+            self.big_button(p, w, h, _("Stop"), self.cancel_render, True, "stop")
         else:
-            self.big_button(p, w, h, "Make the video", self.start_render, self.ready_to_render(), "make")
+            self.big_button(p, w, h, _("Make the video"), self.start_render, self.ready_to_render(), "make")
         self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "watch",
                           lambda: self.watch_here(self.preview_t(), 20.0), "rb")
 

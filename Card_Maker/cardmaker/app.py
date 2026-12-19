@@ -24,6 +24,7 @@ from PIL import Image, ImageTk
 from bgremover.look import (DIM, FAINT, GOLD, GOLD_HEX, SIDE_W, SIDEBAR, UI, UI_SEMI, WHITE, YELLOW, YELLOW_HEX,
                             YELLOW_HI, YELLOW_INK, Paint, backdrop, fit_picture, glass, rr_mask, ribbon_band, wallpaper, wall_key)
 from studio.canvaspage import CanvasPage, ScrollDrag
+from studio.i18n import _, N_, ngettext
 from studio.switcher import draw_switch
 
 from . import data as D
@@ -32,12 +33,17 @@ from . import render as R
 
 APP_DIR = D.APP_DIR
 SETTINGS_FILE = APP_DIR / "user_settings.json"
-STEPS = [("card", "Card", ""), ("done", "Exports", "")]
-TABS = [("char", "Character"), ("lc", "Light cone"), ("relics", "Relics"), ("card", "Card")]
+STEPS = [("card", N_("Card"), ""), ("done", N_("Exports"), "")]
+TABS = [("char", N_("Character")), ("lc", N_("Light cone")), ("relics", N_("Relics")), ("card", N_("Card"))]
 EXPORTS = [("2", "2×"), ("2560", "1440p"), ("3840", "4K")]
 RED = "#ff8f8f"
 GREEN = "#8fd18f"
 ED_W = 452                                  # editor panel width
+# relic slot names (the game's English ones are in data.SLOT_NAMES): shown translated, in full and short
+SLOT_FULL = {"HEAD": N_("Head"), "HAND": N_("Hands"), "BODY": N_("Body"), "FOOT": N_("Feet"),
+             "NECK": N_("Planar Sphere"), "OBJECT": N_("Link Rope")}
+SLOT_SHORT = {"HEAD": N_("Head"), "HAND": N_("Hands"), "BODY": N_("Body"), "FOOT": N_("Feet"),
+              "NECK": N_("Planar"), "OBJECT": N_("Link")}
 
 
 def short_path(p) -> str:
@@ -66,7 +72,7 @@ class CardMaker(CanvasPage, tk.Frame):
         self.page, self.tab = "card", "char"
         self.slot = 0                                # relic slot shown in the Relics tab
         self.picker: dict | None = None              # {"kind": "char" | "lc" | "set" | "open", "q": "", "scroll": 0}
-        self.message = "Click “My HoYoLAB” for your characters, Open… for a saved one, or New build."
+        self.message = ""                            # empty = the first-run hint (translated where drawn)
         self.busy = ""                               # "Fetching…" / "Exporting…"
         self.hits: list = []
         self.hover_key = None
@@ -150,26 +156,32 @@ class CardMaker(CanvasPage, tk.Frame):
         try:
             b = D.build_from_enka(self.db, av) if "avatarId" in av else D.build_from_hoyolab(self.db, av)
         except Exception as e:
-            return self.say(f"Could not read this character: {e}", "err")
+            return self.say(_("Could not read this character: {error}").format(error=e), "err")
         self.set_build(b)
 
     def load_profile(self, kind: str, j: dict, uid: str, note: str, nickname: str = ""):
         if kind == "enka":
             d = j.get("detailInfo")
             if not d:
-                raise ValueError(j.get("error") or "this file has no detailInfo")
+                raise ValueError(j.get("error") or _("this file has no detailInfo"))
             self.showcase = list(d.get("avatarDetailList") or [])
             self.meta = {"nickname": d.get("nickname", ""), "uid": str(d.get("uid") or j.get("uid") or uid or "")}
-            msg = f"{self.meta['nickname']} (UID {self.meta['uid']}): {len(self.showcase)} characters, {note}."
+            n = len(self.showcase)
+            msg = _("{source}: {count}, {note}.").format(
+                source=f"{self.meta['nickname']} (UID {self.meta['uid']})",
+                count=ngettext("{n} character", "{n} characters", n).format(n=n), note=note)
         else:
             lst = (j.get("data") or {}).get("avatar_list")
             if lst is None:
-                raise ValueError(j.get("error") or j.get("message") or "this file has no avatar_list")
+                raise ValueError(j.get("error") or j.get("message") or _("this file has no avatar_list"))
             self.showcase = lst
             keep = self.meta.get("nickname", "") if self.meta.get("uid") == str(uid) else ""
             self.meta = {"nickname": nickname or keep, "uid": str(uid or self.meta.get("uid", ""))}
-            msg = (f"HoYoLAB{f' (UID {uid})' if uid else ''}: {len(self.showcase)} characters, {note}. "
-                   "The card shows the game's own stats until you edit the build.")
+            n = len(self.showcase)
+            msg = _("{source}: {count}, {note}.").format(
+                source=f"HoYoLAB (UID {uid})" if uid else "HoYoLAB",
+                count=ngettext("{n} character", "{n} characters", n).format(n=n), note=note)
+            msg += " " + _("The card shows the game's own stats until you edit the build.")
         self.show_kind = kind
         self.roster_scroll = 0
         self.say(msg, "ok")
@@ -180,14 +192,14 @@ class CardMaker(CanvasPage, tk.Frame):
         try:
             j = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
-            return self.say(f"Could not open {f.name}: {e}", "err")
+            return self.say(_("Could not open {name}: {error}").format(name=f.name, error=e), "err")
         if kind == "build":
             self.apply_snapshot(j)
-            return self.say(f"Opened the build “{name}”.", "ok")
+            return self.say(_("Opened the build “{name}”.").format(name=name), "ok")
         try:
-            self.load_profile(kind, j, name, "saved copy")
+            self.load_profile(kind, j, name, _("saved copy"))
         except ValueError as e:
-            return self.say(f"Could not read {f.name}: {e}", "err")
+            return self.say(_("Could not read {name}: {error}").format(name=f.name, error=e), "err")
         self.cfg["source"] = {"kind": kind, "name": name}
         if keep_build and self.build:
             ids = [str(a.get("avatarId", a.get("id"))) for a in self.showcase]
@@ -213,11 +225,11 @@ class CardMaker(CanvasPage, tk.Frame):
         if self.busy:
             return
         if not H.has_login():
-            return self.say("No HoYoLAB login saved yet: run set-hoyolab-login.bat in the Card_Maker folder, then try "
-                            "again.", "err")
+            return self.say(_("No HoYoLAB login saved yet: run set-hoyolab-login.bat in the Card_Maker folder, then try again."),
+                            "err")
         self.commit_entries()
         uid = str(self.cfg.get("uid") or "").strip()
-        self.busy = "Looking up your Star Rail account on HoYoLAB…"
+        self.busy = _("Looking up your Star Rail account on HoYoLAB…")
         self.redraw_later()
 
         def work():
@@ -232,13 +244,13 @@ class CardMaker(CanvasPage, tk.Frame):
                 pass                                   # offline: the UID typed and the saved copy
             try:
                 if not uid:
-                    raise H.HoyoError("no Star Rail account found for this login; type your UID in Open… and retry")
-                self.calls.put(lambda: setattr(self, "busy", "Fetching your characters from HoYoLAB…"))
+                    raise H.HoyoError(_("no Star Rail account found for this login; type your UID in Open… and retry"))
+                self.calls.put(lambda: setattr(self, "busy", _("Fetching your characters from HoYoLAB…")))
                 j, note = H.avatars(uid)
             except Exception as e:
                 err = str(e)
             if err:
-                self.calls.put(lambda: (setattr(self, "busy", ""), self.say("HoYoLAB failed: " + err, "err")))
+                self.calls.put(lambda: (setattr(self, "busy", ""), self.say(_("HoYoLAB failed: {error}").format(error=err), "err")))
             else:
                 def done():
                     self.busy = ""
@@ -250,7 +262,7 @@ class CardMaker(CanvasPage, tk.Frame):
                         ids = [str(a.get("id")) for a in self.showcase]
                         self.pick_showcase(ids.index(cur) if cur in ids else 0)
                     except ValueError as e:
-                        self.say(f"HoYoLAB failed: {e}", "err")
+                        self.say(_("HoYoLAB failed: {error}").format(error=e), "err")
                 self.calls.put(done)
         threading.Thread(target=work, daemon=True).start()
 
@@ -260,7 +272,7 @@ class CardMaker(CanvasPage, tk.Frame):
         self.cfg.pop("source", None)
         self.set_build(D.blank_build(self.db, first))
         self.tab = "char"
-        self.say("New build: pick the character, light cone and relics on the right.")
+        self.say(_("New build: pick the character, light cone and relics on the right."))
 
     def save_build(self):
         if not self.build:
@@ -268,55 +280,55 @@ class CardMaker(CanvasPage, tk.Frame):
         self.commit_entries()
         ch = self.db.characters.get(self.build["charId"], {})
         suggested = re.sub(r"[^\w\- ]", "", f"{ch.get('name', self.build['charId'])} {self.meta.get('nickname', '')}").strip()
-        name = simpledialog.askstring("Save build", "Build name (letters, digits, spaces, - and _):",
+        name = simpledialog.askstring(_("Save build"), _("Build name (letters, digits, spaces, - and _):"),
                                       initialvalue=suggested, parent=self)
         if not name:
             return
         if not re.fullmatch(r"[\w\- ]{1,60}", name):
-            return self.say("Invalid name: letters, digits, spaces, - and _ only.", "err")
+            return self.say(_("Invalid name: letters, digits, spaces, - and _ only."), "err")
         H.BUILD_DIR.mkdir(parents=True, exist_ok=True)
         (H.BUILD_DIR / f"{name}.json").write_text(json.dumps(self.snapshot(), indent=2, ensure_ascii=False),
                                                   encoding="utf-8")
-        self.say(f"Saved “{name}” in saves\\builds.", "ok")
+        self.say(_("Saved “{name}” in saves\\builds.").format(name=name), "ok")
 
     def delete_build(self, name: str):
-        if messagebox.askyesno("Card Maker", f"Delete the saved build “{name}”?", parent=self):
+        if messagebox.askyesno(_("Card Maker"), _("Delete the saved build “{name}”?").format(name=name), parent=self):
             try:
                 (H.BUILD_DIR / f"{name}.json").unlink()
-                self.say(f"Deleted “{name}”.", "ok")
+                self.say(_("Deleted “{name}”.").format(name=name), "ok")
             except OSError as e:
-                self.say(f"Could not delete it: {e}", "err")
+                self.say(_("Could not delete it: {error}").format(error=e), "err")
 
     def import_json(self):
-        f = filedialog.askopenfilename(parent=self, title="Load a build or an Enka / HoYoLAB file",
+        f = filedialog.askopenfilename(parent=self, title=_("Load a build or an Enka / HoYoLAB file"),
                                        filetypes=[("JSON", "*.json")])
         if not f:
             return
         try:
             j = json.loads(Path(f).read_text(encoding="utf-8"))
             if j.get("detailInfo"):
-                self.load_profile("enka", j, "", f"file {Path(f).name}")
+                self.load_profile("enka", j, "", _("file {name}").format(name=Path(f).name))
                 self.pick_showcase(0)
             elif (j.get("data") or {}).get("avatar_list"):
-                self.load_profile("hoyolab", j, "", f"file {Path(f).name}")
+                self.load_profile("hoyolab", j, "", _("file {name}").format(name=Path(f).name))
                 self.pick_showcase(0)
             elif j.get("build"):
                 self.apply_snapshot(j)
-                self.say(f"Opened {Path(f).name}.", "ok")
+                self.say(_("Opened {name}.").format(name=Path(f).name), "ok")
             else:
-                raise ValueError("not a build or Enka file")
+                raise ValueError(_("not a build or Enka file"))
         except Exception as e:
-            self.say(f"Could not read the file: {e}", "err")
+            self.say(_("Could not read the file: {error}").format(error=e), "err")
 
     def export_json(self):
         if not self.build:
             return
         tag = self.db.characters.get(self.build["charId"], {}).get("tag", "build")
-        f = filedialog.asksaveasfilename(parent=self, title="Save the build as a JSON file", defaultextension=".json",
+        f = filedialog.asksaveasfilename(parent=self, title=_("Save the build as a JSON file"), defaultextension=".json",
                                          initialfile=f"{tag}.json", filetypes=[("JSON", "*.json")])
         if f:
             Path(f).write_text(json.dumps(self.snapshot(), indent=2, ensure_ascii=False), encoding="utf-8")
-            self.say(f"Saved {Path(f).name}.", "ok")
+            self.say(_("Saved {name}.").format(name=Path(f).name), "ok")
 
     def export(self):
         if not self.build or self.busy:
@@ -328,7 +340,7 @@ class CardMaker(CanvasPage, tk.Frame):
         scale = ew if ew <= 4 else ew / W
         tag = self.db.characters.get(b["charId"], {}).get("tag", "card")
         out = self.out_dir()
-        self.busy = "Exporting the PNG…"
+        self.busy = _("Exporting the PNG…")
         self.redraw_later()
         db = self.db
 
@@ -343,19 +355,19 @@ class CardMaker(CanvasPage, tk.Frame):
                 im = R.render(db, b, meta, o, scale)
                 im.save(f, optimize=False)
                 self.calls.put(lambda: (setattr(self, "busy", ""), self._res_thumbs.clear(),
-                                        self.say(f"Exported {f.name} ({im.width} × {im.height}) in {short_path(out)}.",
-                                                 "ok")))
+                                        self.say(_("Exported {name} ({w} × {h}) in {folder}.").format(
+                                            name=f.name, w=im.width, h=im.height, folder=short_path(out)), "ok")))
             except Exception as e:
-                err = f"PNG export failed: {e}"
+                err = _("PNG export failed: {error}").format(error=e)
                 self.calls.put(lambda: (setattr(self, "busy", ""), self.say(err, "err")))
         threading.Thread(target=work, daemon=True).start()
 
     def choose_out(self):
-        f = filedialog.askdirectory(parent=self, initialdir=str(self.out_dir()), title="Where the PNGs go")
+        f = filedialog.askdirectory(parent=self, initialdir=str(self.out_dir()), title=_("Where the PNGs go"))
         if f:
             self.cfg["out_dir"] = f
             self._res_thumbs.clear()
-            self.say(f"PNGs now go to {f}.")
+            self.say(_("PNGs now go to {folder}.").format(folder=f))
 
     def open_out(self):
         self.out_dir().mkdir(parents=True, exist_ok=True)
@@ -369,7 +381,7 @@ class CardMaker(CanvasPage, tk.Frame):
             self._card = None
             self.redraw_later()
         except Exception as e:
-            self.say(f"Could not load that language: {e}", "err")
+            self.say(_("Could not load that language: {error}").format(error=e), "err")
 
     # ------------------------------------------------------------ editing the build
     def edited(self):
@@ -530,7 +542,7 @@ class CardMaker(CanvasPage, tk.Frame):
 
     def commit_entries(self):
         f = self.focus_get()
-        for k, (e, _) in list(self.entries.items()):
+        for k, (e, _x) in list(self.entries.items()):
             if e is f:
                 self.commit(k)
 
@@ -587,7 +599,7 @@ class CardMaker(CanvasPage, tk.Frame):
             planar = D.SLOTS[i] in ("NECK", "OBJECT")
             for s in self.db.sorted("relic_sets"):
                 if (int(s["id"]) >= 300) == planar and D.relic_id(self.db, s["id"], D.SLOTS[i]):
-                    out.append((s["id"], s["name"], "Planar ornament" if planar else "Cavern relic", s.get("icon"),
+                    out.append((s["id"], s["name"], _("Planar ornament") if planar else _("Cavern relic"), s.get("icon"),
                                 lambda s=s: self.set_relic_set(i, s["id"])))
         if q:
             out = [x for x in out if q in x[1].lower() or q in x[2].lower()]
@@ -781,16 +793,16 @@ class CardMaker(CanvasPage, tk.Frame):
                 p.outline((SIDE_W / 2 - 25, cy - 25, SIDE_W / 2 + 25, cy + 25), 25, GOLD + (255,), 2)
                 p.rect((0, cy - 16, 3, cy + 16), GOLD + (255,))
             p.icon(SIDE_W / 2, cy, glyph, 16, WHITE if active else FAINT)
-            p.text(SIDE_W / 2, cy + 31, name, 8, fill=DIM if active else FAINT, anchor="n")
+            p.text(SIDE_W / 2, cy + 31, self.fit(_(name), 8, "", SIDE_W - 6), 8, fill=DIM if active else FAINT, anchor="n")
 
         # title + ribbon
         x0 = 128
-        title = "Card Maker" if self.page == "card" else "Exports"
+        title = self.fit(_("Card Maker") if self.page == "card" else _("Exports"), 30, "semi", max(200, w - 128 - 540))
         p.text(x0 + 2, 34, title, 30, "semi", fill="#2a1f66")
         p.text(x0, 32, title, 30, "semi")
         band_w, band_h, by = 640, 36, 104
         p.paste(ribbon_band(p.K(band_w), p.K(band_h), p.K(90)), x0 - 10, by)
-        p.text(x0 - 10 + band_w / 2, by + band_h / 2, "    ✦    ".join(self.ribbon()), 11, "semi", anchor="center")
+        p.text(x0 - 10 + band_w / 2, by + band_h / 2, self.fit("    ✦    ".join(self.ribbon()), 11, "semi", band_w - 30), 11, "semi", anchor="center")
 
         # top right: actions (pills) + output folder
         cx = w - 46
@@ -799,10 +811,10 @@ class CardMaker(CanvasPage, tk.Frame):
         p.icon(cx, 44, "", 13)
         self.hits.append(((cx - 21, 23, cx + 21, 65), self.choose_out, "outdir"))
         if hot:
-            p.text(cx, 74, "Output folder", 8, fill=DIM, anchor="n")
+            p.text(cx, 74, _("Output folder"), 8, fill=DIM, anchor="n")
         gx = w - 46 - 21 - 14
-        acts = [("hoyo", "My HoYoLAB", self.hoyolab, True), ("open", "Open…", lambda: self.open_picker("open"), False),
-                ("new", "New build", self.new_build, False), ("save", "Save build", self.save_build, False)]
+        acts = [("hoyo", _("My HoYoLAB"), self.hoyolab, True), ("open", _("Open…"), lambda: self.open_picker("open"), False),
+                ("new", _("New build"), self.new_build, False), ("save", _("Save build"), self.save_build, False)]
         for key, label, fn, primary in reversed(acts):
             tw = 22 + self.font(10, "semi").measure(label) / self.k
             box = (gx - tw, 28, gx, 60)
@@ -828,25 +840,25 @@ class CardMaker(CanvasPage, tk.Frame):
                 self.draw_editor(p, boxes["editor"])
         self.draw_notices(p, boxes["notes"])
         if self.page == "done":
-            self.big_button(p, w, h, "Open folder", self.open_out, True, "make")
+            self.big_button(p, w, h, _("Open folder"), self.open_out, True, "make")
             self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "", lambda: (self._res_thumbs.clear(),
                                                                                   self.redraw()), "round")
         else:
-            label = self.busy and "Exporting…" or "Export PNG"
+            label = self.busy and _("Exporting…") or _("Export PNG")
             self.big_button(p, w, h, label, self.export, bool(self.build) and not self.busy, "make")
             self.round_button(p, w - 36 - 37, h - 24 - 37 - 12, "", self.open_out, "round")
 
     def ribbon(self) -> list[str]:
         if self.page == "done":
             n = len(self.results())
-            return [f"{n} card{'s' if n != 1 else ''}", short_path(self.out_dir())]
+            return [ngettext("{n} card", "{n} cards", n).format(n=n), short_path(self.out_dir())]
         b = self.build
         if not b:
-            return ["No build yet", "My HoYoLAB · Open… · New build"]
+            return [_("No build yet"), f"{_('My HoYoLAB')} · {_('Open…')} · {_('New build')}"]
         ch = self.db.characters.get(b["charId"], {})
         parts = [ch.get("name", b["charId"]), f"E{b.get('eidolon', 0)}"
                  + (f" · S{b['lightCone']['rank']}" if b.get("lightCone") else "")]
-        parts.append("Showcase" if self.opts["style"] == "showcase" else "Default")
+        parts.append(_("Showcase") if self.opts["style"] == "showcase" else _("Default"))
         parts.append(dict(EXPORTS).get(str(self.opts["exportWidth"]), "") + " PNG")
         return parts
 
@@ -882,13 +894,13 @@ class CardMaker(CanvasPage, tk.Frame):
                                                      self.redraw()), f"rs{dd}"))
             y += d + 16
         else:
-            p.text(x0 + 22, y + 2, "Preview", 12, "semi")
+            p.text(x0 + 22, y + 2, _("Preview"), 12, "semi")
             p.rect((x0 + 23, y + 30, x0 + 41, y + 33), YELLOW + (255,))
             y += 44
         self.prev_box = None
         if not self.build:
-            p.text((x0 + x1) / 2, (y + y1) / 2, "Click “My HoYoLAB”, open a saved showcase or build,\n"
-                   "or click “New build”.", 13, "semi", fill=DIM, anchor="center")
+            p.text((x0 + x1) / 2, (y + y1) / 2, _("Click “My HoYoLAB”, open a saved showcase or build,\nor click “New build”."),
+                   13, "semi", fill=DIM, anchor="center", width=x1 - x0 - 40)
             return
         cw, chh = R.SIZES.get(self.opts["style"], R.SIZES["showcase"])
         aw, ah = x1 - x0 - 44, y1 - y - 40
@@ -902,7 +914,8 @@ class CardMaker(CanvasPage, tk.Frame):
             except Exception as e:
                 import traceback
                 traceback.print_exc()
-                p.text((x0 + x1) / 2, (y + y1) / 2, f"Could not draw the card: {e}", 11, fill=RED, anchor="center")
+                p.text((x0 + x1) / 2, (y + y1) / 2, _("Could not draw the card: {error}").format(error=e), 11, fill=RED,
+                       anchor="center", width=x1 - x0 - 40)
                 return
             self._card = (key, img)
         img = self._card[1]
@@ -910,10 +923,9 @@ class CardMaker(CanvasPage, tk.Frame):
         py = p.K(y + (ah - chh * s_units) / 2)
         p.composite(img, px, py)
         self.prev_box = (px, py, s, cw, chh)
-        hint = "Drag the art to move it · wheel over it to zoom"
-        if self.showcase:
-            hint += " · ← → other characters"
-        p.text((x0 + x1) / 2, y1 - 22, hint, 9, fill=FAINT, anchor="center")
+        hint = (_("Drag the art to move it · wheel over it to zoom · ← → other characters") if self.showcase
+                else _("Drag the art to move it · wheel over it to zoom"))
+        p.text((x0 + x1) / 2, y1 - 22, self.fit(hint, 9, "", x1 - x0 - 30), 9, fill=FAINT, anchor="center")
 
     # ---- editor (right)
     def draw_editor(self, p: Paint, box):
@@ -923,13 +935,17 @@ class CardMaker(CanvasPage, tk.Frame):
         # tabs
         tx, tw = x0 + 18, x1 - x0 - 36
         gap = 6
-        bw = (tw - gap * 3) / 4
+        need = [self.font(9, "semi").measure(_(label)) / self.k + 28 for _t, label in TABS]      # each tab as wide as its text needs
+        spare = tw - gap * 3 - sum(need)
+        widths = [n + spare / 4 for n in need] if spare >= 0 else [n * (tw - gap * 3) / sum(need) for n in need]
+        tabx = tx
         for i, (t, label) in enumerate(TABS):
-            b = (tx + i * (bw + gap), y0 + 16, tx + i * (bw + gap) + bw, y0 + 48)
-            self.small_pill(p, b, label, t == self.tab, f"tab:{t}")
+            b = (tabx, y0 + 16, tabx + widths[i], y0 + 48)
+            tabx += widths[i] + gap
+            self.small_pill(p, b, _(label), t == self.tab, f"tab:{t}")
             self.hits.append((b, lambda t=t: self.set_tab(t), f"tab:{t}"))
         if not self.build:
-            p.text((x0 + x1) / 2, (y0 + y1) / 2, "No build open.", 11, fill=DIM, anchor="center")
+            p.text((x0 + x1) / 2, (y0 + y1) / 2, _("No build open."), 11, fill=DIM, anchor="center")
             return
         top, bot = y0 + 62, y1 - 12
         X, W = x0 + 22, x1 - x0 - 44
@@ -960,7 +976,7 @@ class CardMaker(CanvasPage, tk.Frame):
 
     def header(self, p, x, y, text, right=None):
         if self.shown(y, y + 34):
-            p.text(x, y, text, 12, "semi")
+            p.text(x, y, self.fit(text, 12, "semi", 250), 12, "semi")
             p.rect((x + 1, y + 28, x + 19, y + 31), YELLOW + (255,))
         return y + 40
 
@@ -969,14 +985,14 @@ class CardMaker(CanvasPage, tk.Frame):
             return
         hot = self.hover_key == key
         p.pill(box, (255, 255, 255, 235) if on else (255, 255, 255, 60 if hot else 30), False)
-        p.text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, label, size, "semi", fill="#1c1838" if on else WHITE,
-               anchor="center")
+        p.text((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, self.fit(label, size, "semi", box[2] - box[0] - 10), size,
+               "semi", fill="#1c1838" if on else WHITE, anchor="center")
 
     def seg(self, p, x, y, w, label, options, current, fn, key):
         lw = 0
         if label:
             if self.shown(y, y + 30):
-                p.text(x, y + 15, label, 10, fill=DIM, anchor="w")
+                p.text(x, y + 15, self.fit(label, 10, "", 98), 10, fill=DIM, anchor="w")
             lw = 104
         gap = 5
         bw = (w - lw - gap * (len(options) - 1)) / len(options)
@@ -997,7 +1013,7 @@ class CardMaker(CanvasPage, tk.Frame):
 
     def stepper(self, p, x, y, w, label, value, fn, key, value_w=70):
         if self.shown(y, y + 28):
-            p.text(x, y + 14, label, 10, fill=DIM, anchor="w")
+            p.text(x, y + 14, self.fit(label, 10, "", w - value_w - 62), 10, fill=DIM, anchor="w")
             p.text(x + w - 24 - value_w / 2, y + 14, self.fit(value, 10, "semi", value_w), 10, "semi", anchor="center")
         self.arrows(p, x + w - 12 - value_w - 24, x + w - 12, y + 14, fn, key)
         return y + 34
@@ -1005,7 +1021,7 @@ class CardMaker(CanvasPage, tk.Frame):
     def numfield(self, p, x, y, w, label, key, value, apply, step_fn=None):
         """Label, then < [typed value] > on the right."""
         if self.shown(y, y + 28):
-            p.text(x, y + 14, label, 10, fill=DIM, anchor="w")
+            p.text(x, y + 14, self.fit(label, 10, "", w - 24 - 62 - 40), 10, fill=DIM, anchor="w")
             self.entry(key, (x + w - 24 - 62, y + 2, x + w - 24 - 4, y + 26), str(value), apply, width_chars=5)
         if step_fn:
             self.arrows(p, x + w - 24 - 62 - 16, x + w - 12, y + 14, step_fn, key)
@@ -1013,7 +1029,7 @@ class CardMaker(CanvasPage, tk.Frame):
 
     def switch(self, p, x, y, w, label, on, fn, key):
         if self.shown(y, y + 28):
-            p.text(x, y + 14, label, 10, fill=DIM, anchor="w")
+            p.text(x, y + 14, self.fit(label, 10, "", w - 52), 10, fill=DIM, anchor="w")
             bx1, bx0 = x + w, x + w - 40
             hot = self.hover_key == key
             p.pill((bx0, y + 4, bx1, y + 24), (YELLOW + (255,)) if on else (255, 255, 255, 60 if hot else 34), False)
@@ -1024,7 +1040,7 @@ class CardMaker(CanvasPage, tk.Frame):
 
     def textfield(self, p, x, y, w, label, key, value, apply):
         if self.shown(y, y + 28):
-            p.text(x, y + 14, label, 10, fill=DIM, anchor="w")
+            p.text(x, y + 14, self.fit(label, 10, "", 114), 10, fill=DIM, anchor="w")
             self.entry(key, (x + 120, y + 1, x + w, y + 27), value, apply)
         return y + 34
 
@@ -1042,7 +1058,7 @@ class CardMaker(CanvasPage, tk.Frame):
             p.text(tx, y + h / 2 - 9, self.fit(name, 11, "semi", w - pw - 120), 11, "semi", anchor="w")
             p.text(tx, y + h / 2 + 11, self.fit(sub, 8, "", w - pw - 120), 8, fill=FAINT, anchor="w")
             pb = (x + w - 86, y + h / 2 - 14, x + w - 10, y + h / 2 + 14)
-            self.small_pill(p, pb, "Change", False, key)
+            self.small_pill(p, pb, _("Change"), False, key)
             self.hits.append(((x, y, x + w, y + h), fn, key))
             if extra:
                 lab, efn, ekey = extra
@@ -1058,16 +1074,16 @@ class CardMaker(CanvasPage, tk.Frame):
         path = db.paths.get(ch["path"], {}).get("name", ch["path"])
         y = self.chooser(p, x, y, w, ch.get("icon"), ch["name"], f"{ch['rarity']}★ · {el} · {path}",
                          lambda: self.open_picker("char"), "pick-char")
-        y = self.numfield(p, x, y, w, "Level", "lvl", b["level"], lambda t: self.set_level(int(t)),
+        y = self.numfield(p, x, y, w, _("Level"), "lvl", b["level"], lambda t: self.set_level(int(t)),
                           lambda d: self.set_level(b["level"] + d))
-        y = self.seg(p, x, y, w, "Ascension", [(i, str(i)) for i in range(7)], b["promotion"],
+        y = self.seg(p, x, y, w, _("Ascension"), [(i, str(i)) for i in range(7)], b["promotion"],
                      lambda v: self.set_field("promotion", v), "asc")
-        y = self.seg(p, x, y, w, "Eidolon", [(i, f"E{i}") for i in range(7)], b.get("eidolon", 0),
+        y = self.seg(p, x, y, w, _("Eidolon"), [(i, f"E{i}") for i in range(7)], b.get("eidolon", 0),
                      lambda v: self.set_field("eidolon", v), "eid")
         if D.has_enhanced(db, b["charId"]):
-            y = self.switch(p, x, y, w, "Enhanced version", D.is_enhanced(b), self.set_enhanced, "enh")
+            y = self.switch(p, x, y, w, _("Enhanced version"), D.is_enhanced(b), self.set_enhanced, "enh")
         y += 6
-        y = self.header(p, x, y, "Skills")
+        y = self.header(p, x, y, _("Skills"))
         trees = D.skill_trees(db, b)
         if trees:
             cw = w / max(4, len(trees))
@@ -1083,11 +1099,11 @@ class CardMaker(CanvasPage, tk.Frame):
                             lambda d, t=t: self.set_skill(t["id"], d, t["max_level"]), f"sk{t['id']}")
             y += 86
         top = y
-        y = self.header(p, x, y, "Traces")
-        for lab, on, k in (("All", True, "tr-all"), ("None", False, "tr-none")):
+        y = self.header(p, x, y, _("Traces"))
+        for lab, on, k in ((N_("All"), True, "tr-all"), (N_("None"), False, "tr-none")):
             bx1 = x + w - (0 if on is False else 62)
             bb = (bx1 - 56, top - 2, bx1, top + 24)
-            self.small_pill(p, bb, lab, False, k, 8)
+            self.small_pill(p, bb, _(lab), False, k, 8)
             self.hit(bb, lambda on=on: self.all_traces(on), k)
         nodes = D.trace_nodes(db, b)
         d, gap = 38, 8
@@ -1129,15 +1145,16 @@ class CardMaker(CanvasPage, tk.Frame):
         if lc:
             pn = db.paths.get(lc["path"], {}).get("name", lc["path"])
             match = lc["path"] == db.characters[b["charId"]]["path"]
-            y = self.chooser(p, x, y, w, lc.get("icon"), lc["name"],
-                             f"{lc['rarity']}★ · {pn}" + ("" if match else " · other path: passive off"),
+            sub = (_("{rarity}★ · {path}") if match else _("{rarity}★ · {path} · other path: passive off")).format(
+                rarity=lc["rarity"], path=pn)
+            y = self.chooser(p, x, y, w, lc.get("icon"), lc["name"], sub,
                              lambda: self.open_picker("lc"), "pick-lc", tall=True,
-                             extra=("Remove", lambda: self.set_lc(None), "lc-rm"))
-            y = self.numfield(p, x, y, w, "Level", "lclvl", lcb["level"], lambda t: self.set_level(int(t), lc=True),
+                             extra=(_("Remove"), lambda: self.set_lc(None), "lc-rm"))
+            y = self.numfield(p, x, y, w, _("Level"), "lclvl", lcb["level"], lambda t: self.set_level(int(t), lc=True),
                               lambda d: self.set_level(lcb["level"] + d, lc=True))
-            y = self.seg(p, x, y, w, "Ascension", [(i, str(i)) for i in range(7)], lcb["promotion"],
+            y = self.seg(p, x, y, w, _("Ascension"), [(i, str(i)) for i in range(7)], lcb["promotion"],
                          lambda v: self.set_field("lightCone.promotion", v), "lcasc")
-            y = self.seg(p, x, y, w, "Superimposition", [(i, f"S{i}") for i in range(1, 6)], lcb["rank"],
+            y = self.seg(p, x, y, w, _("Superimposition"), [(i, f"S{i}") for i in range(1, 6)], lcb["rank"],
                          lambda v: self.set_field("lightCone.rank", v), "lcrank")
             rk = db.light_cone_ranks.get(lc["id"], {})
             if rk.get("desc") and self.shown(y, y + 20):
@@ -1152,16 +1169,16 @@ class CardMaker(CanvasPage, tk.Frame):
                     v = vals[i]
                     return (f"{v * 100:g}" if m.group(2) == "i" and "%" in desc[m.end():m.end() + 1] else f"{v:g}")
                 desc = re.sub(r"#(\d+)\[(\w+)\]", sub, desc)
-                y = self.header(p, x, y + 4, rk.get("skill") or "Passive")
+                y = self.header(p, x, y + 4, rk.get("skill") or _("Passive"))
                 p.text(x, y - 4, desc, 9, fill=DIM, width=w)
                 lines = max(1, int(self.font(9, "").measure(desc) / (w * self.k)) + 1)
                 y += lines * 17 + 8
         else:
             if self.shown(y, y + 56):
                 self.rrect(p, (x, y, x + w, y + 56), 14, (255, 255, 255, 18))
-                p.text(x + 18, y + 28, "No light cone", 11, "semi", fill=DIM, anchor="w")
+                p.text(x + 18, y + 28, self.fit(_("No light cone"), 11, "semi", w - 120), 11, "semi", fill=DIM, anchor="w")
                 pb = (x + w - 86, y + 14, x + w - 10, y + 42)
-                self.small_pill(p, pb, "Choose", True, "pick-lc")
+                self.small_pill(p, pb, _("Choose"), True, "pick-lc")
                 self.hits.append(((x, y, x + w, y + 56), lambda: self.open_picker("lc"), "pick-lc"))
             y += 68
         return y
@@ -1185,40 +1202,41 @@ class CardMaker(CanvasPage, tk.Frame):
                     p.icon(bx + d / 2, y + d / 2, "", 12, FAINT)
                 if on:
                     p.outline((bx, y, bx + d, y + d), 12, GOLD + (255,), 2)
-                p.text(bx + d / 2, y + d + 9, D.SLOT_NAMES[D.SLOTS[i]].split()[0], 8,
+                p.text(bx + d / 2, y + d + 9, self.fit(_(SLOT_SHORT[D.SLOTS[i]]), 8, "", d + gap), 8,
                        fill=WHITE if on else FAINT, anchor="center")
                 self.hits.append(((bx, y, bx + d, y + d + 18), lambda i=i: (setattr(self, "slot", i), self.redraw()),
                                   f"slot{i}"))
         y += d + 30
         i = self.slot
         r = b["relics"][i]
-        slot_name = D.SLOT_NAMES[D.SLOTS[i]]
+        slot_name = _(SLOT_FULL[D.SLOTS[i]])
         if not r:
             if self.shown(y, y + 56):
                 self.rrect(p, (x, y, x + w, y + 56), 14, (255, 255, 255, 18))
-                p.text(x + 18, y + 28, f"{slot_name}: empty", 11, "semi", fill=DIM, anchor="w")
+                p.text(x + 18, y + 28, self.fit(_("{slot}: empty").format(slot=slot_name), 11, "semi", w - 130), 11, "semi", fill=DIM,
+                       anchor="w")
                 pb = (x + w - 96, y + 14, x + w - 10, y + 42)
-                self.small_pill(p, pb, "Choose set", True, "pick-set")
+                self.small_pill(p, pb, _("Choose set"), True, "pick-set")
                 self.hits.append(((x, y, x + w, y + 56), lambda: self.open_picker("set", slot=i), "pick-set"))
             return y + 68
         info = db.relics.get(r["id"], {})
         s = db.relic_sets.get(info.get("set_id"), {})
         y = self.chooser(p, x, y, w, info.get("icon"), s.get("name", "?"), slot_name,
                          lambda: self.open_picker("set", slot=i), "pick-set",
-                         extra=("Empty", lambda: self.set_relic_set(i, None), "set-rm"))
+                         extra=(_("Empty"), lambda: self.set_relic_set(i, None), "set-rm"))
         mv = D.main_affix_value(db, r)
         mname = db.prop(mv["type"]).get("name", mv["type"]) if mv else "?"
         mval = D.fmt_prop(db, mv["type"], mv["value"]) if mv else ""
-        y = self.stepper(p, x, y, w, "Main stat", f"{mname}  {mval}", lambda d: self.cycle_main(i, d), "main",
+        y = self.stepper(p, x, y, w, _("Main stat"), f"{mname}  {mval}", lambda d: self.cycle_main(i, d), "main",
                          value_w=190)
-        y = self.numfield(p, x, y, w, "Level", f"rl{i}", r["level"],
+        y = self.numfield(p, x, y, w, _("Level"), f"rl{i}", r["level"],
                           lambda t: self.set_field(f"relics.{i}.level", max(0, min(15, int(t)))),
                           lambda d: self.set_field(f"relics.{i}.level", max(0, min(15, r["level"] + d))))
         y += 4
-        y = self.header(p, x, y, "Substats")
+        y = self.header(p, x, y, _("Substats"))
         if self.shown(y - 8, y + 10):
-            p.text(x + w - 152, y - 2, "Rolls", 8, fill=FAINT, anchor="center")
-            p.text(x + w - 40, y - 2, "Value", 8, fill=FAINT, anchor="center")
+            p.text(x + w - 152, y - 2, self.fit(_("Rolls"), 8, "", 60), 8, fill=FAINT, anchor="center")
+            p.text(x + w - 40, y - 2, self.fit(_("Value"), 8, "", 60), 8, fill=FAINT, anchor="center")
         y += 10
         subs = r.get("subs", [])
         for k in range(4):
@@ -1245,9 +1263,9 @@ class CardMaker(CanvasPage, tk.Frame):
                                apply, width_chars=6)
             y += 36
         if self.shown(y, y + 34):
-            p.text(x, y + 6, "Rolls set a typical value; type the game's exact value to override it.", 8, fill=FAINT,
+            p.text(x, y + 6, _("Rolls set a typical value; type the game's exact value to override it."), 8, fill=FAINT,
                    width=w)
-        return y + 34
+        return y + 50
 
     def ed_card(self, p, x, y, w):
         o = self.opts
@@ -1257,31 +1275,31 @@ class CardMaker(CanvasPage, tk.Frame):
             if k in ("style", "exportWidth"):
                 self.cfg[k] = v
             self.redraw_later()
-        y = self.seg(p, x, y, w, "Style", [("showcase", "Showcase"), ("default", "Default")], o["style"],
+        y = self.seg(p, x, y, w, _("Style"), [("showcase", _("Showcase")), ("default", _("Default"))], o["style"],
                      lambda v: setopt("style", v), "style")
-        y = self.seg(p, x, y, w, "PNG size", EXPORTS, o["exportWidth"], lambda v: setopt("exportWidth", v), "ew")
-        y = self.switch(p, x, y, w, "Substat roll counts", o["rollCounts"],
+        y = self.seg(p, x, y, w, _("PNG size"), EXPORTS, o["exportWidth"], lambda v: setopt("exportWidth", v), "ew")
+        y = self.switch(p, x, y, w, _("Substat roll counts"), o["rollCounts"],
                         lambda: setopt("rollCounts", not o["rollCounts"]), "rolls")
-        y = self.switch(p, x, y, w, "Show player and UID", o["showPlayer"],
+        y = self.switch(p, x, y, w, _("Show player and UID"), o["showPlayer"],
                         lambda: setopt("showPlayer", not o["showPlayer"]), "player")
-        y = self.textfield(p, x, y, w, "Player name", "nick", self.meta.get("nickname", ""),
+        y = self.textfield(p, x, y, w, _("Player name"), "nick", self.meta.get("nickname", ""),
                            lambda t: self.meta.__setitem__("nickname", t))
-        y = self.textfield(p, x, y, w, "UID", "uid", str(self.meta.get("uid", "")),
+        y = self.textfield(p, x, y, w, _("UID"), "uid", str(self.meta.get("uid", "")),
                            lambda t: self.meta.__setitem__("uid", t))
-        y = self.textfield(p, x, y, w, "Subtitle", "subtitle", o.get("subtitle", ""), lambda t: setopt("subtitle", t))
+        y = self.textfield(p, x, y, w, _("Subtitle"), "subtitle", o.get("subtitle", ""), lambda t: setopt("subtitle", t))
         y += 6
-        y = self.header(p, x, y, "Art")
-        y = self.stepper(p, x, y, w, "Zoom", f"{o['zoom']:.2f}×",
+        y = self.header(p, x, y, _("Art"))
+        y = self.stepper(p, x, y, w, _("Zoom"), f"{o['zoom']:.2f}×",
                          lambda d: setopt("zoom", round(max(0.6, min(2.5, o["zoom"] + d * 0.05)), 2)), "zoom")
-        y = self.stepper(p, x, y, w, "Move left / right", f"{o['offX']:+d} px",
+        y = self.stepper(p, x, y, w, _("Move left / right"), f"{o['offX']:+d} px",
                          lambda d: setopt("offX", max(-400, min(400, o["offX"] + d * 5))), "offx")
-        y = self.stepper(p, x, y, w, "Move up / down", f"{o['offY']:+d} px",
+        y = self.stepper(p, x, y, w, _("Move up / down"), f"{o['offY']:+d} px",
                          lambda d: setopt("offY", max(-400, min(400, o["offY"] + d * 5))), "offy")
-        bb = (x, y + 2, x + 110, y + 30)
-        self.small_pill(p, bb, "Reset the art", False, "art-reset")
+        bb = (x, y + 2, x + 150, y + 30)
+        self.small_pill(p, bb, _("Reset the art"), False, "art-reset")
         self.hit(bb, lambda: (o.update(zoom=1, offX=0, offY=0), self.redraw_later()), "art-reset")
         y += 44
-        y = self.seg(p, x, y, w, "Game text", list(D.LANGS.items()), self.db.lang, self.set_lang, "lang")
+        y = self.seg(p, x, y, w, _("Game text"), list(D.LANGS.items()), self.db.lang, self.set_lang, "lang")
         return y
 
     # ---- picker (over the preview)
@@ -1292,7 +1310,7 @@ class CardMaker(CanvasPage, tk.Frame):
         p.glass((x0 + 8, y0 + 8, x1 - 8, y1 - 8), 18, tint=(22, 16, 58, 215))
         pk = self.picker
         X, Y = x0 + 30, y0 + 26
-        titles = {"char": "Character", "lc": "Light cone", "set": "Relic set", "open": "Open"}
+        titles = {"char": _("Character"), "lc": _("Light cone"), "set": _("Relic set"), "open": _("Open")}
         p.text(X, Y, titles[pk["kind"]], 14, "semi")
         p.rect((X + 1, Y + 32, X + 19, Y + 35), YELLOW + (255,))
         cx = x1 - 40
@@ -1320,7 +1338,7 @@ class CardMaker(CanvasPage, tk.Frame):
         rows = (len(items) + cols - 1) // cols
         pk["scroll"] = max(0, min(pk["scroll"], rows - rows_vis))
         if not items:
-            p.text((x0 + x1) / 2, (gy0 + y1) / 2, "Nothing matches.", 12, fill=DIM, anchor="center")
+            p.text((x0 + x1) / 2, (gy0 + y1) / 2, _("Nothing matches."), 12, fill=DIM, anchor="center")
         for idx in range(pk["scroll"] * cols, min(len(items), (pk["scroll"] + rows_vis) * cols)):
             key, label, sub, icon, fn = items[idx]
             r, c = divmod(idx - pk["scroll"] * cols, cols)
@@ -1335,8 +1353,8 @@ class CardMaker(CanvasPage, tk.Frame):
             p.text(tx + tw / 2, ty + th - 10, self.fit(sub, 7, "", tw - 10), 7, fill=FAINT, anchor="s")
             self.hits.append(((tx, ty, tx + tw, ty + th), fn, hk))
         if rows > rows_vis:
-            p.text(x1 - 30, y1 - 22, f"Rows {pk['scroll'] + 1}-{min(rows, pk['scroll'] + rows_vis)} of {rows} · scroll",
-                   8, fill=FAINT, anchor="e")
+            p.text(x1 - 30, y1 - 22, _("Rows {a}-{b} of {n} · scroll").format(a=pk["scroll"] + 1, b=min(rows, pk["scroll"] + rows_vis),
+                                                                          n=rows), 8, fill=FAINT, anchor="e")
 
     def draw_open(self, p: Paint, box):
         x0, y0, x1, y1 = box
@@ -1344,7 +1362,7 @@ class CardMaker(CanvasPage, tk.Frame):
         colw = (x1 - x0 - 44 - 24) / 2
         y = y0 + 70
         # left: HoYoLAB + Enka saves; right: builds + files
-        p.text(X, y, "Showcases saved on this PC", 11, "semi")
+        p.text(X, y, self.fit(_("Showcases saved on this PC"), 11, "semi", colw), 11, "semi")
         y += 30
         rows = [("hoyolab", n, f"HoYoLAB · UID {n}", d) for n, d in H.saved(H.HOYO_DIR)] + \
                [("enka", n, f"Enka · UID {n}", d) for n, d in H.saved(H.ENKA_DIR)]
@@ -1358,19 +1376,19 @@ class CardMaker(CanvasPage, tk.Frame):
                               lambda kind=kind, name=name: (self.load_saved(kind, name), self.close_picker()), k))
             y += 46
         if not rows:
-            p.text(X, y + 6, "None yet: My HoYoLAB saves each fetch here.", 9, fill=FAINT)
+            p.text(X, y + 6, self.fit(_("None yet: My HoYoLAB saves each fetch here."), 9, "", colw), 9, fill=FAINT)
             y += 30
         y += 14
-        p.text(X, y, "HoYoLAB UID", 11, "semi")
+        p.text(X, y, self.fit(_("HoYoLAB UID"), 11, "semi", 112), 11, "semi")
         self.entry("uid-open", (X + 120, y - 2, X + 260, y + 24), str(self.cfg.get("uid", "")),
                    lambda t: self.cfg.__setitem__("uid", t.strip()), width_chars=10)
-        p.text(X, y + 34, "Empty = the account linked to your login.", 8, fill=FAINT)
+        p.text(X, y + 34, self.fit(_("Empty = the account linked to your login."), 8, "", colw), 8, fill=FAINT)
         if not H.has_login():
-            p.text(X, y + 54, "No login saved: run set-hoyolab-login.bat in the Card_Maker folder.", 8, fill=RED)
+            p.text(X, y + 54, _("No login saved: run set-hoyolab-login.bat in the Card_Maker folder."), 8, fill=RED, width=colw)
 
         RX = X + colw + 24
         y = y0 + 70
-        p.text(RX, y, "Your saved builds", 11, "semi")
+        p.text(RX, y, self.fit(_("Your saved builds"), 11, "semi", colw), 11, "semi")
         y += 30
         builds = H.saved(H.BUILD_DIR)
         for name, date in builds[:12]:
@@ -1389,10 +1407,10 @@ class CardMaker(CanvasPage, tk.Frame):
                               lambda name=name: (self.delete_build(name), self.redraw()), dk))
             y += 46
         if not builds:
-            p.text(RX, y + 6, "None yet: Save build (Ctrl+S) puts one here.", 9, fill=FAINT)
+            p.text(RX, y + 6, self.fit(_("None yet: Save build (Ctrl+S) puts one here."), 9, "", colw), 9, fill=FAINT)
             y += 30
         y += 14
-        for i, (lab, fn) in enumerate((("Load a JSON file…", self.import_json), ("Save as JSON file…", self.export_json))):
+        for i, (lab, fn) in enumerate(((_("Load a JSON file…"), self.import_json), (_("Save as JSON file…"), self.export_json))):
             bb = (RX + i * (colw / 2 + 4), y, RX + i * (colw / 2 + 4) + colw / 2 - 4, y + 32)
             self.small_pill(p, bb, lab, False, f"json{i}")
             self.hits.append((bb, lambda fn=fn: (self.close_picker(), fn()), f"json{i}"))
@@ -1420,11 +1438,11 @@ class CardMaker(CanvasPage, tk.Frame):
     def layout_results(self, p, box):
         x0, y0, x1, y1 = box
         files = self.results()
-        p.text(x0 + 22, y0 + 16, "Exported cards", 12, "semi")
+        p.text(x0 + 22, y0 + 16, _("Exported cards"), 12, "semi")
         p.rect((x0 + 23, y0 + 44, x0 + 41, y0 + 47), YELLOW + (255,))
-        p.text(x1 - 22, y0 + 20, "Click one to open it", 9, fill=FAINT, anchor="ne")
+        p.text(x1 - 22, y0 + 20, self.fit(_("Click one to open it"), 9, "", x1 - x0 - 200), 9, fill=FAINT, anchor="ne")
         if not files:
-            p.text((x0 + x1) / 2, (y0 + y1) / 2, "No cards in this folder yet.", 13, "semi", fill=DIM, anchor="center")
+            p.text((x0 + x1) / 2, (y0 + y1) / 2, _("No cards in this folder yet."), 13, "semi", fill=DIM, anchor="center")
             return
         tw, th, gap = 380, 196, 18
         cols = max(1, int((x1 - x0 - 44 + gap) // (tw + gap)))
@@ -1451,10 +1469,10 @@ class CardMaker(CanvasPage, tk.Frame):
     # ---- bottom
     def draw_notices(self, p, box):
         nx0, ny0, nx1, ny1 = box
-        p.text(nx0 + 22, ny0 + 12, "Notices", 12, "semi")
+        p.text(nx0 + 22, ny0 + 12, _("Notices"), 12, "semi")
         p.rect((nx0 + 23, ny0 + 40, nx0 + 41, ny0 + 43), YELLOW + (255,))
         kind = getattr(self, "msg_kind", "")
-        text = self.busy or self.message
+        text = self.busy or self.message or _("Click “My HoYoLAB” for your characters, Open… for a saved one, or New build.")
         color = YELLOW_HEX if self.busy else RED if kind == "err" else DIM
         p.text(nx0 + 22, ny0 + 52, text, 10, fill=color, width=nx1 - nx0 - 44)
 
@@ -1465,7 +1483,7 @@ class CardMaker(CanvasPage, tk.Frame):
         color = ((YELLOW_HI if hot else YELLOW) + (255,)) if ready else (120, 112, 150, 255)
         p.pill((bx, by, bx + bw, by + bh), color, ink_circle=True)
         p.icon(bx + bh / 2 + bh * 0.12, by + bh / 2, "", 13, YELLOW_HEX if ready else "#8a84a8")
-        p.text(bx + bh + (bw - bh) / 2 - 6, by + bh / 2, label, 17, "semi",
+        p.text(bx + bh + (bw - bh) / 2 - 6, by + bh / 2, self.fit(label, 17, "semi", bw - bh - 24), 17, "semi",
                fill=YELLOW_INK if ready else "#3b3656", anchor="center")
         self.hits.append(((bx, by, bx + bw, by + bh), fn, key))
 

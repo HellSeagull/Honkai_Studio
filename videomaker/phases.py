@@ -627,6 +627,49 @@ class Library:
         return f"{self.preset} library: {len(es)} video{'s' * (len(es) != 1)}, {fmt_time(total)} labelled"
 
 
+# ------------------------------------------------------------------ the notes above, translated where the Study page shows them
+def N_(text: str) -> str:                       # marks a text for studio/i18n (the CLI prints English)
+    return text
+
+
+def tr_note(text: str, tr, ntr) -> str:
+    """A Detection.note / Library.summary() line in the interface language. tr = studio.i18n._, ntr = ngettext.
+    Each sentence is matched on its own; anything else stays as it is."""
+    def n_(m, one, many, key="n"):
+        return ntr(one, many, int(m.group(key))).format(n=int(m.group(key)))
+    subs = [
+        (r"Boss shows no phase dots: 1 phase\.", lambda m: tr(N_("Boss shows no phase dots: 1 phase."))),
+        (r"Boss phase dots: (?P<n>\d+) phases?\.",
+         lambda m: n_(m, N_("Boss phase dots: {n} phase."), N_("Boss phase dots: {n} phases."))),
+        (r"Stage counter 1/1: no mobs\.", lambda m: tr(N_("Stage counter 1/1: no mobs."))),
+        (r"Stage counter: (?P<n>\d+) stages, mobs until (?P<t>[\d:.]+)\.",
+         lambda m: tr(N_("Stage counter: {n} stages, mobs until {t}.")).format(n=m.group("n"), t=m.group("t"))),
+        (r"Stage counter: (?P<n>\d+) stages, mobs\.",
+         lambda m: tr(N_("Stage counter: {n} stages, mobs.")).format(n=m.group("n"))),
+        (r"Detected from (?P<n>\d+) labelled videos?\.",
+         lambda m: n_(m, N_("Detected from {n} labelled video."), N_("Detected from {n} labelled videos."))),
+        (r"Only this video is in the library, and a video is never detected from itself: split where the HUD "
+         r"appears/disappears \(parts showing boss phase dots are named\)\. Name the rest \(keys 1-9\), then "
+         r"\U0001F4BE Save to library\.",
+         lambda m: tr(N_("Only this video is in the library, and a video is never detected from itself: split "
+                         "where the HUD appears/disappears (parts showing boss phase dots are named). Name the "
+                         "rest (keys 1-9), then 💾 Save to library."))),
+        (r"Library empty: split where the HUD appears/disappears \(parts showing boss phase dots are named\)\. "
+         r"Name the rest \(keys 1-9\), then \U0001F4BE Save to library\.",
+         lambda m: tr(N_("Library empty: split where the HUD appears/disappears (parts showing boss phase dots "
+                         "are named). Name the rest (keys 1-9), then 💾 Save to library."))),
+        (r"(?P<p>\S+) library: empty\. Label a video and save it to start learning\.",
+         lambda m: tr(N_("{preset} library: empty. Label a video and save it to start learning.")).format(
+             preset=m.group("p"))),
+        (r"(?P<p>\S+) library: (?P<n>\d+) videos?, (?P<t>[\d:.]+) labelled",
+         lambda m: ntr(N_("{preset} library: {n} video, {t} labelled"), N_("{preset} library: {n} videos, {t} labelled"),
+                       int(m.group("n"))).format(preset=m.group("p"), n=int(m.group("n")), t=m.group("t"))),
+    ]
+    for rx, fn in subs:
+        text = re.sub(rx, fn, text)
+    return text
+
+
 # ------------------------------------------------------------------ model
 _feat_cache: dict[str, dict[str, np.ndarray]] = {}
 

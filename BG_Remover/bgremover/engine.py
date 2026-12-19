@@ -22,6 +22,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
+from studio.i18n import _, N_
+
 from . import upscale as up
 
 APP_DIR = Path(__file__).resolve().parent.parent
@@ -30,7 +32,7 @@ os.environ.setdefault("REMBG_HOME", str(APP_DIR / "models"))   # models live nex
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 
 TARGETS = {          # key: (label, size)
-    "orig": ("Original", None),
+    "orig": (N_("Original"), None),
     "1080p": ("1080p", (1920, 1080)),
     "2k": ("2K", (2560, 1440)),
     "4k": ("4K", (3840, 2160)),
@@ -42,9 +44,9 @@ AI_MODELS = {        # key: (label, rembg model, about)
     # BEN3 sometimes keeps the scenery around the character (a wooden frame, a smear of branches): BiRefNet HRSOD
     # drops it, but thins details (a fan, accessories). "a+b": a's mask, with the large areas b sees as background
     # that reach the picture's edge taken out (drop_scenery). Tested 2026-12-13.
-    "ai": ("AI", "ben3+birefnet-hrsod", "BEN3, with BiRefNet taking out frames and scenery around"),
-    "alt": ("AI alt", "birefnet-hrsod", "BiRefNet HRSOD: a second opinion, slower"),
-    "fast": ("AI fast", "isnet-anime", "ISNet anime: fastest, may leave bits behind"),
+    "ai": (N_("AI"), "ben3+birefnet-hrsod", N_("BEN3, with BiRefNet taking out frames and scenery around")),
+    "alt": (N_("AI alt"), "birefnet-hrsod", N_("BiRefNet HRSOD: a second opinion, slower")),
+    "fast": (N_("AI fast"), "isnet-anime", N_("ISNet anime: fastest, may leave bits behind")),
 }
 
 
@@ -170,7 +172,7 @@ class Masker:
                 raise
             # usually "not enough memory" on the GPU (games / other apps hold video memory): use the processor
             self.gpu_failed = True
-            self.cpu_note = "Video memory is full (another app is using it): working on the processor, slower."
+            self.cpu_note = _("Video memory is full (another app is using it): working on the processor, slower.")
             return self.session(model, cpu=True).predict(img)[0]
 
     def model_ready(self, model: str) -> bool:
@@ -366,17 +368,17 @@ def cut(path: str, s: Settings, masker: Masker, key_override: tuple | None = Non
     file_key = (path, st.st_size, st.st_mtime_ns)
     key = None
     if src_alpha is not None:
-        alpha_full, how = src_alpha, "its own transparency"
+        alpha_full, how = src_alpha, _("its own transparency")
     elif s.mode == "color":
-        alpha_full, how = None, "colour key"
+        alpha_full, how = None, _("colour key")
     else:
-        label, model, _ = AI_MODELS.get(s.mode, AI_MODELS["ai"])
+        label, model, _about = AI_MODELS.get(s.mode, AI_MODELS["ai"])
         main, *helpers = model.split("+")
         alpha_full = masker.mask(file_key, rgb, main)
         for hm in helpers:
             alpha_full = drop_scenery(alpha_full, masker.mask(file_key, rgb, hm))
         alpha_full = clean_specks(alpha_full)
-        how = f"{label} ({model.replace('+', ' + ')})"
+        how = f"{_(label)} ({model.replace('+', ' + ')})"
     if max_side and max(rgb.shape[:2]) > max_side:
         f = max_side / max(rgb.shape[:2])
         size = (max(1, round(rgb.shape[1] * f)), max(1, round(rgb.shape[0] * f)))
@@ -389,7 +391,7 @@ def cut(path: str, s: Settings, masker: Masker, key_override: tuple | None = Non
     if alpha_full is None:
         key = tuple(key_override) if key_override else border_color(rgb)
         alpha_full = key_mask(rgb, key, s)
-        how = f"colour key #{key[0]:02x}{key[1]:02x}{key[2]:02x}"
+        how = _("colour key #{color}").format(color=f"{key[0]:02x}{key[1]:02x}{key[2]:02x}")
     alpha = refine(alpha_full, round(s.shrink * scale), round(s.feather * scale)) if (s.shrink or s.feather) \
         else alpha_full.astype(np.float32)
     fg = foreground(rgb, alpha, key)
@@ -424,7 +426,7 @@ def output_path(path: str, s: Settings) -> Path:
 def process(path: str, s: Settings, masker: Masker, models: list, key_override=None,
             say=lambda m: None, cancel=None) -> Result:
     t0 = time.time()
-    say("Cutting out…")
+    say(_("Cutting out…"))
     c = cut(path, s, masker, key_override)
     x0, y0, x1, y1 = crop_box(c.alpha) if s.crop else (0, 0, c.alpha.shape[1], c.alpha.shape[0])
     rgb = c.rgb[y0:y1, x0:x1]
@@ -442,7 +444,7 @@ def process(path: str, s: Settings, masker: Masker, models: list, key_override=N
             except InterruptedError:
                 raise
             except Exception as e:     # GPU program missing / failed: still give a result
-                say(f"AI upscale failed, using Lanczos ({e})")
+                say(_("AI upscale failed, using Lanczos ({error})").format(error=e))
                 (big, abig), note = up.upscale([Image.fromarray(rgb), Image.fromarray(a8).convert("RGB")], size,
                                                None), "Lanczos (AI failed)"
             alpha_img = abig.getchannel("R")
@@ -455,7 +457,7 @@ def process(path: str, s: Settings, masker: Masker, models: list, key_override=N
         rgb_img, alpha_img = Image.fromarray(rgb), Image.fromarray(a8)
     if cancel and cancel():
         raise InterruptedError
-    say("Saving…")
+    say(_("Saving…"))
     a = np.asarray(alpha_img).copy()
     a[a < 3] = 0                                   # upscaler noise in the empty area
     rgba = Image.fromarray(np.dstack([np.asarray(rgb_img.convert("RGB")), a]), "RGBA")

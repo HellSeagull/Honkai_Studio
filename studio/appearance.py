@@ -15,6 +15,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from studio.i18n import _
+
 ROOT = Path(__file__).resolve().parent.parent
 ICONS = ROOT / "icons"
 HISTORY = ICONS / "backgrounds"
@@ -135,9 +137,10 @@ def set_background(pic: Image.Image, screen: tuple[int, int], progress=lambda m:
     HISTORY.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d_%H%M%S")
     out = HISTORY / f"bg_{stamp}.jpg"
-    how = "resized"
+    ai = False
     if target[0] > pic.width and REALESRGAN.exists():
-        progress(f"Upscaling {pic.width}×{pic.height} → {target[0]}×{target[1]} with the AI upscaler…")
+        progress(_("Upscaling {w}×{h} → {tw}×{th} with the AI upscaler…").format(w=pic.width, h=pic.height,
+                                                                                 tw=target[0], th=target[1]))
         src, big = HISTORY / f".src_{stamp}.png", HISTORY / f".x4_{stamp}.png"
         pic.save(src)
         try:
@@ -149,7 +152,7 @@ def set_background(pic: Image.Image, screen: tuple[int, int], progress=lambda m:
                 if proc.returncode == 0 and big.exists():
                     up = Image.open(big).convert("RGB")
                     if up.getextrema() != ((0, 0), (0, 0), (0, 0)):
-                        pic, how = up, "AI-upscaled"
+                        pic, ai = up, True
                         break
         except (OSError, subprocess.SubprocessError):
             pass
@@ -159,8 +162,10 @@ def set_background(pic: Image.Image, screen: tuple[int, int], progress=lambda m:
                     f.unlink()
                 except OSError:
                     pass
-    progress("Saving the background…")
+    progress(_("Saving the background…"))
     pic = pic.resize(target, Image.LANCZOS) if pic.size != target else pic
     pic.save(out, quality=93, subsampling=0)
     _activate(out)
-    return f"Background set: {w0}×{h0} {how} to {target[0]}×{target[1]} (your screen: {screen[0]}×{screen[1]})."
+    msg = _("Background set: {w}×{h} AI-upscaled to {tw}×{th} (your screen: {sw}×{sh}).") if ai else \
+        _("Background set: {w}×{h} resized to {tw}×{th} (your screen: {sw}×{sh}).")
+    return msg.format(w=w0, h=h0, tw=target[0], th=target[1], sw=screen[0], sh=screen[1])

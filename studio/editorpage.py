@@ -26,7 +26,8 @@ from PIL import Image
 from studio.canvaspage import CanvasPage
 from studio.look import DIM, FAINT, GOLD_HEX, WHITE, Paint, ribbon_band
 from studio.lookspage import LooksPage
-from studio.switcher import draw_switch
+from studio.i18n import N_, _, ngettext
+from studio.switcher import draw_switch, mode_name
 from studio.watch import watch
 from Template_Generator import jsontemplate as jt
 from videomaker.launcher import Recordings
@@ -177,11 +178,11 @@ class EditorPage(CanvasPage, tk.Frame):
         try:
             self.t = json.loads(text)
         except ValueError:
-            self.message = "template.json could not be read (a typo in it?): the last good one stays here."
+            self.message = _("template.json could not be read (a typo in it?): the last good one stays here.")
             return self.redraw_later()
         if self.sel and not self.layer(self.sel):
             self.sel = None
-        self.message = "template.json changed on disk: read again."
+        self.message = _("template.json changed on disk: read again.")
         self.redraw_later()
 
     def write(self, msg: str = "", undo=True):
@@ -207,12 +208,12 @@ class EditorPage(CanvasPage, tk.Frame):
             self._written = text
             self.message = msg
         except OSError as e:
-            self.message = f"Not saved: {e}"
+            self.message = _("Not saved: {error}").format(error=e)
         self.redraw_later()
 
     def do_undo(self):
         if not self.undo:
-            self.message = "Nothing to undo."
+            self.message = _("Nothing to undo.")
             return self.redraw_later()
         f = jt.folder(self.stem) / jt.FILE
         try:
@@ -222,7 +223,7 @@ class EditorPage(CanvasPage, tk.Frame):
         self.t = json.loads(self.undo.pop())
         if self.sel and not self.layer(self.sel):
             self.sel = None
-        self.write("Undone.", undo=False)
+        self.write(_("Undone."), undo=False)
 
     def do_redo(self):
         if not self.redo:
@@ -233,7 +234,7 @@ class EditorPage(CanvasPage, tk.Frame):
         except OSError:
             pass
         self.t = json.loads(self.redo.pop())
-        self.write("Redone.", undo=False)
+        self.write(_("Redone."), undo=False)
 
     def open_template(self, stem: str):
         self.commit_entries()
@@ -273,8 +274,8 @@ class EditorPage(CanvasPage, tk.Frame):
                  "box": [W // 4, H // 2 - 50, W // 2, 100], "font": "Bahnschrift Bold", "size": 72,
                  "color": "#ffffff", "align": "center", "valign": "middle", "lines": 1}
         else:
-            f = filedialog.askopenfilename(parent=self, title="Picture for the template",
-                                           filetypes=[("Pictures", "*.png *.jpg *.jpeg *.webp"), ("All", "*.*")])
+            f = filedialog.askopenfilename(parent=self, title=_("Picture for the template"),
+                                           filetypes=[(_("Pictures"), "*.png *.jpg *.jpeg *.webp"), (_("All"), "*.*")])
             if not f:
                 return
             name = self.copy_in(Path(f))
@@ -286,7 +287,7 @@ class EditorPage(CanvasPage, tk.Frame):
                  "fit": "stretch"}
         self.layers().append(l)
         self.sel = l["id"]
-        self.write(f"{l['id']} added on top. Drag it on the card, or type its box on the right.")
+        self.write(_("{id} added on top. Drag it on the card, or type its box on the right.").format(id=l["id"]))
 
     def copy_in(self, src: Path) -> str:
         """A picture copied into the template's folder (a new name if one is taken); its file name."""
@@ -313,7 +314,7 @@ class EditorPage(CanvasPage, tk.Frame):
             if o.get("column") == lid:
                 o.pop("column")
         self.sel = None
-        self.write(f"{lid} removed (Undo brings it back; its picture file stays in the folder).")
+        self.write(_("{id} removed (Undo brings it back; its picture file stays in the folder).").format(id=lid))
 
     def move_layer(self, lid, d: int):
         ls = self.layers()
@@ -329,7 +330,7 @@ class EditorPage(CanvasPage, tk.Frame):
         if not new or new == lid:
             return
         if self.layer(new):
-            self.message = f"{new} is taken."
+            self.message = _("{name} is taken.").format(name=new)
             return self.redraw_later()
         for o in self.layers():
             if o.get("id") == lid:
@@ -342,7 +343,7 @@ class EditorPage(CanvasPage, tk.Frame):
         if out.get("name"):
             out["name"] = out["name"].replace("{" + lid + "}", "{" + new + "}")
         self.sel = new
-        self.write(f"Renamed to {new} (and where it was named).")
+        self.write(_("Renamed to {name} (and where it was named).").format(name=new))
 
     def set(self, lid, key, value):
         l = self.layer(lid) if lid else self.t
@@ -537,8 +538,8 @@ class EditorPage(CanvasPage, tk.Frame):
         src = None
         title = "New template"
         if frm == "picture":
-            f = filedialog.askopenfilename(parent=self, title="Background picture",
-                                           filetypes=[("Pictures", "*.png *.jpg *.jpeg *.webp"), ("All", "*.*")])
+            f = filedialog.askopenfilename(parent=self, title=_("Background picture"),
+                                           filetypes=[(_("Pictures"), "*.png *.jpg *.jpeg *.webp"), (_("All"), "*.*")])
             if not f:
                 return
             src = Path(f)
@@ -568,10 +569,13 @@ class EditorPage(CanvasPage, tk.Frame):
                   "description": False, "layers": layers}
         self.sel, self.undo, self.redo, self.adding = None, [], [], ""
         self._written = None
-        made = f"{stem} made in Template_Generator\\templates. "
         if frm.startswith("gimp:") and layers:
-            made += f"{frm[5:]}, as it is set on its tab, is its background picture. "
-        self.write(made + "Add picture slots and texts with the buttons over the card.", undo=False)
+            made = _("{stem} made in Template_Generator\\templates. {gimp}, as it is set on its tab, is its background "
+                     "picture. Add picture slots and texts with the buttons over the card.").format(stem=stem, gimp=frm[5:])
+        else:
+            made = _("{stem} made in Template_Generator\\templates. Add picture slots and texts with the buttons "
+                     "over the card.").format(stem=stem)
+        self.write(made, undo=False)
         self.watch_current()
 
     def render_gimp(self, stem: str, out: Path) -> tuple | None:
@@ -579,12 +583,12 @@ class EditorPage(CanvasPage, tk.Frame):
         from videomaker import cardstep as cs
         from Template_Generator import pilrender
         if not cs.pillow_ready(stem):
-            self.message = (f"{stem} isn't prepared for fast renders yet: open it in Template Generator, choose "
-                            "Prepare now (Output), then try again. A blank template was made instead.")
+            self.message = _("{stem} isn't prepared for fast renders yet: open it in Template Generator, choose "
+                             "Prepare now (Output), then try again. A blank template was made instead.").format(stem=stem)
             return None
         try:
             d = cs.load_draft(stem)
-            errs, acts, _ = cs.check(d)
+            errs, acts, _x = cs.check(d)
             if errs:
                 raise RuntimeError("; ".join(errs))
             res = pilrender.render(stem, acts, str(out), None, "gimp", lambda m: None)
@@ -593,7 +597,7 @@ class EditorPage(CanvasPage, tk.Frame):
             with Image.open(out) as im:
                 return im.size
         except Exception as e:
-            self.message = f"{stem} could not be drawn ({e}); a blank template was made instead."
+            self.message = _("{stem} could not be drawn ({error}); a blank template was made instead.").format(stem=stem, error=e)
             return None
 
     def recycle_template(self):
@@ -601,13 +605,13 @@ class EditorPage(CanvasPage, tk.Frame):
         stem = self.stem
         done, failed = recycle([jt.folder(stem)])
         if failed:
-            self.message = f"{stem} could not be moved to the Recycle Bin."
+            self.message = _("{stem} could not be moved to the Recycle Bin.").format(stem=stem)
             return self.redraw_later()
         stems = jt.stems()
         self.stem = stems[0] if stems else ""
         self.t = copy.deepcopy(jt.load(self.stem)) if self.stem else {}
         self.sel, self.undo, self.redo = None, [], []
-        self.message = f"{stem} moved to the Recycle Bin (restore it from there to get it back)."
+        self.message = _("{stem} moved to the Recycle Bin (restore it from there to get it back).").format(stem=stem)
         self.redraw_later()
 
     # ------------------------------------------------------------ events
@@ -668,15 +672,15 @@ class EditorPage(CanvasPage, tk.Frame):
     def layout(self, p: Paint, w: float, h: float):
         draw_switch(self, p, "editor")
         x0 = 128
-        p.text(x0 + 2, 34, "Template Editor", 30, "semi", fill="#2a1f66")
-        p.text(x0, 32, "Template Editor", 30, "semi")
+        p.text(x0 + 2, 34, mode_name("editor"), 30, "semi", fill="#2a1f66")
+        p.text(x0, 32, mode_name("editor"), 30, "semi")
         band_w, band_h, by = 640, 36, 104
         p.paste(ribbon_band(p.K(band_w), p.K(band_h), p.K(90)), x0 - 10, by)
         if self.stem:
             W, H = self.card_size()
-            parts = [self.t.get("title", self.stem), f"{W}×{H}", f"{len(self.layers())} layers"]
+            parts = [self.t.get("title", self.stem), f"{W}×{H}", ngettext("{n} layer", "{n} layers", len(self.layers())).format(n=len(self.layers()))]
         else:
-            parts = ["No template yet", "+ New template, on the left"]
+            parts = [_("No template yet"), _("+ New template, on the left")]
         p.text(x0 - 10 + band_w / 2, by + band_h / 2, self.fit("    ✦    ".join(parts), 11, "semi", band_w - 30), 11,
                "semi", anchor="center")
         py0, py1 = 160, h - 140
@@ -686,14 +690,14 @@ class EditorPage(CanvasPage, tk.Frame):
         self.layout_list(p, lx0, py0, lx1, py1)
         self.layout_card(p, lx1 + 16, py0, rx0 - 16, py1)
         self.layout_side(p, rx0, py0, rx1, py1)
-        self.notices(p, w, h, self.message or "Click a box to select it, drag it to move it, drag a corner to resize "
-                                              "it (Alt: no snapping; arrows nudge, Shift+arrows by 10). Ctrl+Z undoes.")
+        self.notices(p, w, h, self.message or _("Click a box to select it, drag it to move it, drag a corner to resize "
+                                                "it (Alt: no snapping; arrows nudge, Shift+arrows by 10). Ctrl+Z undoes."))
 
     def layout_list(self, p, x0, y0, x1, y1):
         p.glass((x0, y0, x1, y1), 20, tint=PANEL_TINT)
         X, X1 = x0 + 16, x1 - 16
         y = y0 + 16
-        p.text(X, y + 14, "TEMPLATES", 10, "semi", fill=GOLD_HEX, anchor="w")
+        p.text(X, y + 14, self.fit(_("TEMPLATES"), 10, "semi", X1 - X), 10, "semi", fill=GOLD_HEX, anchor="w")
         y += 34
         for stem in jt.stems():
             on = stem == self.stem
@@ -705,58 +709,65 @@ class EditorPage(CanvasPage, tk.Frame):
                    fill=WHITE if on else DIM, anchor="w")
             self.hits.append((b, lambda s=stem: self.open_template(s), f"tpl:{stem}"))
             y += 32
-        self.button(p, (X, y + 4, X1, y + 30), "+ New template", self.toggle_new, "newtpl", on=self.adding == "new")
+        self.button(p, (X, y + 4, X1, y + 30), _("+ New template"), self.toggle_new, "newtpl", on=self.adding == "new")
         y += 42
         if self.adding != "new":
             return self.layer_list(p, X, y + 6, X1, y1)
         o = self.new_opts
-        p.text(X, y, "Size", 9, fill=DIM)
+        p.text(X, y, _("Size"), 9, fill=DIM)
         y = self.pills(p, X, y + 18, X1 - X, [(k, k.replace("×", "× ")) for k in list(SIZES)[:2]], o["size"],
                        lambda v: (o.__setitem__("size", v), self.redraw_later()), "nsize", h=24) + 4
         y = self.pills(p, X, y, X1 - X, [(k, k) for k in list(SIZES)[2:]], o["size"],
                        lambda v: (o.__setitem__("size", v), self.redraw_later()), "nsize2", h=24) + 10
-        p.text(X, y, "Game", 9, fill=DIM)
+        p.text(X, y, _("Game"), 9, fill=DIM)
         y = self.pills(p, X, y + 18, X1 - X, [("HI3", "Hi3rd"), ("HSR", "Star Rail")], o["game"],
                        lambda v: (o.__setitem__("game", v), self.redraw_later()), "ngame", h=24) + 10
-        p.text(X, y, "Start from", 9, fill=DIM)
+        p.text(X, y, _("Start from"), 9, fill=DIM)
         y += 18
         from videomaker import cardstep as cs
         try:
             gimp = [s for s in cs.templates() if not cs.is_json(s)]
         except Exception:
             gimp = []
-        choices = [("blank", "A blank card"), ("picture", "A picture…")] + [(f"gimp:{s}", s) for s in gimp]
+        choices = [("blank", _("A blank card")), ("picture", _("A picture…"))] + [(f"gimp:{s}", s) for s in gimp]
         for val, lab in choices:
             if y + 26 > y1 - 50:
                 break
             self.button(p, (X, y, X1, y + 24), lab, lambda v=val: (o.__setitem__("from", v), self.redraw_later()),
                         f"nfrom:{val}", on=o["from"] == val)
             y += 28
-        self.button(p, (X, y + 6, X1, y + 34), "Make it", self.make_template, "nmake")
+        self.button(p, (X, y + 6, X1, y + 34), _("Make it"), self.make_template, "nmake")
 
     def layout_card(self, p, x0, y0, x1, y1):
         p.glass((x0, y0, x1, y1), 20, tint=PANEL_TINT)
         X, X1 = x0 + 18, x1 - 18
         if not self.stem:
-            p.text((x0 + x1) / 2, (y0 + y1) / 2, "Make a template with + New template.", 11, fill=DIM, anchor="center")
+            p.text((x0 + x1) / 2, (y0 + y1) / 2, self.fit(_("Make a template with + New template."), 11, "", x1 - x0 - 30), 11, fill=DIM,
+                   anchor="center")
             return
-        # tool row
-        bx = X
-        for label, fn, key, ok in (("+ Picture slot", lambda: self.add_layer("slot"), "add-slot", True),
-                                   ("+ Text", lambda: self.add_layer("text"), "add-text", True),
-                                   ("+ Image…", lambda: self.add_layer("image"), "add-image", True),
-                                   ("Undo", self.do_undo, "undo", bool(self.undo)),
-                                   ("Redo", self.do_redo, "redo", bool(self.redo))):
+        # tool row (wraps onto more rows when the panel is narrow)
+        bx, ty = X, y0 + 14
+        for label, fn, key, ok in ((_("+ Picture slot"), lambda: self.add_layer("slot"), "add-slot", True),
+                                   (_("+ Text"), lambda: self.add_layer("text"), "add-text", True),
+                                   (_("+ Image…"), lambda: self.add_layer("image"), "add-image", True),
+                                   (_("Undo"), self.do_undo, "undo", bool(self.undo)),
+                                   (_("Redo"), self.do_redo, "redo", bool(self.redo))):
             bw = p.tw(label, 9, "semi") + 26
-            self.button(p, (bx, y0 + 14, bx + bw, y0 + 40), label, fn, key, enabled=ok)
+            if bx > X and bx + bw > X1:
+                bx, ty = X, ty + 32
+            self.button(p, (bx, ty, bx + bw, ty + 26), label, fn, key, enabled=ok)
             bx += bw + 6
-        self.icon_btn(p, X1 - 40, y0 + 27, "", lambda: (setattr(self, "sample", self.sample - 1),
-                                                                self.redraw_later()), "sample-prev")
-        self.icon_btn(p, X1 - 10, y0 + 27, "", lambda: (setattr(self, "sample", self.sample + 1),
-                                                                self.redraw_later()), "sample-next")
-        p.text(X1 - 58, y0 + 27, "preview pictures", 8, fill=FAINT, anchor="e")
+        cap = _("preview pictures")
+        cluster = p.tw(cap, 8) + 58 + 12
+        if bx > X and bx + cluster > X1:                 # the arrows and their caption on a row of their own
+            bx, ty = X, ty + 32
+        self.icon_btn(p, X1 - 40, ty + 13, "", lambda: (setattr(self, "sample", self.sample - 1),
+                                                        self.redraw_later()), "sample-prev")
+        self.icon_btn(p, X1 - 10, ty + 13, "", lambda: (setattr(self, "sample", self.sample + 1),
+                                                        self.redraw_later()), "sample-next")
+        p.text(X1 - 58, ty + 13, cap, 8, fill=FAINT, anchor="e")
         # the card
-        cx0, cy0, cx1, cy1 = X, y0 + 54, X1, y1 - 16
+        cx0, cy0, cx1, cy1 = X, ty + 40, X1, y1 - 16
         W, H = self.card_size()
         s = min((cx1 - cx0) / W, (cy1 - cy0) / H)
         ox, oy = cx0 + ((cx1 - cx0) - W * s) / 2, cy0 + ((cy1 - cy0) - H * s) / 2
@@ -765,7 +776,7 @@ class EditorPage(CanvasPage, tk.Frame):
         if im is not None:
             p.paste(im, ox, oy)
         else:
-            p.text(ox + W * s / 2, oy + H * s / 2, "Drawing the preview…", 10, fill=DIM, anchor="center")
+            p.text(ox + W * s / 2, oy + H * s / 2, _("Drawing the preview…"), 10, fill=DIM, anchor="center")
         area = (ox - HANDLE - 4, oy - HANDLE - 4, ox + W * s + HANDLE + 4, oy + H * s + HANDLE + 4)
         self.drags.append((area, BoxDrag(self, area)))
         k = self.k
@@ -803,7 +814,7 @@ class EditorPage(CanvasPage, tk.Frame):
         """The layers, top first (click: select; up / down, eye, remove); its own wheel scroll."""
         if not self.stem:
             return
-        p.text(X, y0 + 8, "LAYERS  (top first)", 10, "semi", fill=GOLD_HEX, anchor="w")
+        p.text(X, y0 + 8, self.fit(_("LAYERS  (top first)"), 10, "semi", X1 - X), 10, "semi", fill=GOLD_HEX, anchor="w")
         top = y0 + 24
         rows = [(None, "")] + [(l["id"], l.get("type", "")) for l in reversed(self.layers())]
         fits = max(1, int((y1 - 22 - top) // 26))
@@ -817,7 +828,7 @@ class EditorPage(CanvasPage, tk.Frame):
             hidden = lid and (self.layer(lid) or {}).get("hidden")
             icon = {"slot": "\ue8b9", "text": "\ue8d2", "image": "\ueb9f", "shape": "\ue7f8"}.get(kind, "\ue713")
             p.icon(X + 7, y + 12, icon, 8, FAINT if hidden else WHITE if on else DIM)
-            name = lid or "The template itself"
+            name = lid or _("The template itself")
             nw = X1 - X - 22 - (82 if lid else 0)
             p.text(X + 20, y + 12, self.fit(name, 9, "semi" if on else "", nw), 9, "semi" if on else "",
                    fill=FAINT if hidden else WHITE if on else DIM, anchor="w")
@@ -830,8 +841,9 @@ class EditorPage(CanvasPage, tk.Frame):
                 self.icon_btn(p, X1 - 4, y + 12, "\ue711", lambda i=lid: self.remove_layer(i), f"lrm:{lid}")
             y += 26
         if len(rows) > fits:
-            p.text(X1, y1 - 4, f"wheel: more ({self.lscroll + 1}-{min(len(rows), self.lscroll + fits)} of "
-                               f"{len(rows)})", 8, fill=FAINT, anchor="se")
+            p.text(X1, y1 - 4, self.fit(_("wheel: more ({a}-{b} of {n})").format(
+                a=self.lscroll + 1, b=min(len(rows), self.lscroll + fits), n=len(rows)), 8, "", X1 - X), 8, fill=FAINT,
+                   anchor="se")
 
     # -- right: the selected layer's settings (or the template's)
     def layout_side(self, p, x0, y0, x1, y1):
@@ -850,22 +862,22 @@ class EditorPage(CanvasPage, tk.Frame):
         bottom = y + self.rscroll
         self.rscroll = min(self.rscroll, max(0, bottom - (y1 - 30)))
         if bottom > y1 - 22:
-            p.text(X1, y1 - 6, "mouse wheel: more", 8, fill=FAINT, anchor="se")
+            p.text(X1, y1 - 6, _("mouse wheel: more"), 8, fill=FAINT, anchor="se")
 
-    def label(self, p, X, y, text, vis):
+    def label(self, p, X, y, text, vis, X1=None):
         if vis(y, 20):
-            p.text(X, y + 4, text, 9, "semi", fill=DIM)
+            p.text(X, y + 4, self.fit(text, 9, "semi", (X1 or X + 350) - X), 9, "semi", fill=DIM)
         return y + 22
 
     def field(self, p, X, y, X1, label, key, value, apply, vis, w=None):
         if vis(y):
-            p.text(X, y + 13, label, 9, fill=DIM, anchor="w")
+            p.text(X, y + 13, self.fit(label, 9, "", 88), 9, fill=DIM, anchor="w")
             self.entry(key, (X + 92, y, (X + 92 + w) if w else X1, y + 26), value, apply)
         return y + 32
 
     def pill_row(self, p, X, y, X1, label, options, current, fn, key, vis):
         if vis(y, 26):
-            p.text(X, y + 13, label, 9, fill=DIM, anchor="w")
+            p.text(X, y + 13, self.fit(label, 9, "", 88), 9, fill=DIM, anchor="w")
             self.pills(p, X + 92, y, X1 - X - 92, options, current, fn, key, h=24)
         return y + 30
 
@@ -880,12 +892,12 @@ class EditorPage(CanvasPage, tk.Frame):
 
     def template_settings(self, p, X, y, X1, vis) -> float:
         t = self.t
-        y = self.label(p, X, y, "TEMPLATE", vis)
-        y = self.field(p, X, y, X1, "Title", "t:title", t.get("title", ""), lambda v: self.set(None, "title", v.strip()),
+        y = self.label(p, X, y, _("TEMPLATE"), vis)
+        y = self.field(p, X, y, X1, _("Title"), "t:title", t.get("title", ""), lambda v: self.set(None, "title", v.strip()),
                        vis)
-        y = self.pill_row(p, X, y, X1, "Game", [("HI3", "Hi3rd"), ("HSR", "Star Rail")], t.get("game", ""),
+        y = self.pill_row(p, X, y, X1, _("Game"), [("HI3", "Hi3rd"), ("HSR", "Star Rail")], t.get("game", ""),
                           lambda v: self.set(None, "game", v), "t-game", vis)
-        y = self.label(p, X, y + 2, "Used for (the Card step of this mode's runs)", vis)
+        y = self.label(p, X, y + 2, _("Used for (the Card step of this mode's runs)"), vis)
         for i in range(0, len(PRESETS), 3):
             if vis(y, 26):
                 self.pills(p, X, y, X1 - X, PRESETS[i:i + 3], t.get("preset", ""),
@@ -893,45 +905,45 @@ class EditorPage(CanvasPage, tk.Frame):
             y += 28
         y += 4
         W, H = self.card_size()
-        y = self.field(p, X, y, X1, "Width", "t:w", str(W),
+        y = self.field(p, X, y, X1, _("Width"), "t:w", str(W),
                        lambda v: self.set(None, "size", [int(self.num(v, 64)), H]), vis, w=80)
-        y = self.field(p, X, y, X1, "Height", "t:h", str(H),
+        y = self.field(p, X, y, X1, _("Height"), "t:h", str(H),
                        lambda v: self.set(None, "size", [W, int(self.num(v, 64))]), vis, w=80)
-        y = self.colour(p, X, y, X1 - X, "Background", "t:bg", t.get("background", "#000000"),
+        y = self.colour(p, X, y, X1 - X, _("Background"), "t:bg", t.get("background", "#000000"),
                         lambda c: self.set(None, "background", c)) if vis(y) else y + 34
         out = t.setdefault("output", {})
 
         def set_out(k, v):
             out[k] = v
             self.write()
-        y = self.label(p, X, y + 6, "OUTPUT", vis)
-        y = self.field(p, X, y, X1, "File name", "t:oname", out.get("name", "{title}"),
+        y = self.label(p, X, y + 6, _("OUTPUT"), vis)
+        y = self.field(p, X, y, X1, _("File name"), "t:oname", out.get("name", "{title}"),
                        lambda v: set_out("name", v.strip() or "{title}"), vis)
         ids = ", ".join("{" + l["id"] + "}" for l in self.layers() if l.get("type") in ("text", "slot") and not jt._fixed(l))
-        note = f"Parts between _ ; {{title}}, {{date}}{', ' + ids if ids else ''}."
+        note = _("Parts between _ ; {parts}.").format(parts="{title}, {date}" + (", " + ids if ids else ""))
         if vis(y, 30):
             p.text(X + 92, y - 4, note, 8, fill=FAINT, width=X1 - X - 92, lines=2)
         y += p.text_h(note, 8, "", X1 - X - 92, 2) + 4
-        y = self.pill_row(p, X, y, X1, "Numbered", [(True, "Yes  (_1, _2…)"), (False, "No")],
+        y = self.pill_row(p, X, y, X1, _("Numbered"), [(True, _("Yes  (_1, _2…)")), (False, _("No"))],
                           bool(out.get("numbered")), lambda v: set_out("numbered", v), "t-num", vis)
-        y = self.pill_row(p, X, y, X1, "Format", [("png", "PNG"), ("jpg", "JPG")], out.get("format", "png"),
+        y = self.pill_row(p, X, y, X1, _("Format"), [("png", "PNG"), ("jpg", "JPG")], out.get("format", "png"),
                           lambda v: set_out("format", v), "t-fmt", vis)
-        y = self.pill_row(p, X, y, X1, ".jpg copy", [(True, "Yes"), (False, "No")], bool(out.get("jpg_copy")),
+        y = self.pill_row(p, X, y, X1, _(".jpg copy"), [(True, _("Yes")), (False, _("No"))], bool(out.get("jpg_copy")),
                           lambda v: set_out("jpg_copy", v), "t-jpg", vis)
-        y = self.pill_row(p, X, y, X1, "Description", [(True, "Write the .txt"), (False, "No")],
+        y = self.pill_row(p, X, y, X1, _("Description"), [(True, _("Write the .txt")), (False, _("No"))],
                           bool(t.get("description")), lambda v: self.set(None, "description", v or None), "t-desc", vis)
         y += 8
         if vis(y):
             half = (X1 - X - 8) / 2
-            self.button(p, (X, y, X + half, y + 28), "Open folder",
+            self.button(p, (X, y, X + half, y + 28), _("Open folder"),
                         lambda: __import__("os").startfile(jt.folder(self.stem)), "t-open")
-            self.button(p, (X1 - half, y, X1, y + 28), "Recycle template", self.recycle_template, "t-recycle")
+            self.button(p, (X1 - half, y, X1, y + 28), _("Recycle template"), self.recycle_template, "t-recycle")
         return y + 36
 
     def box_fields(self, p, X, y, X1, l, vis) -> float:
         b = list(l.get("box", [0, 0, 100, 100]))
         if vis(y):
-            p.text(X, y + 13, "Box", 9, fill=DIM, anchor="w")
+            p.text(X, y + 13, _("Box"), 9, fill=DIM, anchor="w")
             cw = (X1 - X - 92 - 18) / 4
             for i, name in enumerate("xywh"):
                 bx = X + 92 + i * (cw + 6)
@@ -943,15 +955,15 @@ class EditorPage(CanvasPage, tk.Frame):
                 self.entry(f"box:{l['id']}:{i}", (bx, y, bx + cw, y + 26), str(round(b[i])), put)
         y += 30
         if vis(y, 20):
-            p.text(X + 92, y - 2, "x, y, width, height (card px)", 8, fill=FAINT)
+            p.text(X + 92, y - 2, self.fit(_("x, y, width, height (card px)"), 8, "", X1 - X - 92), 8, fill=FAINT)
         return y + 18
 
     def layer_settings(self, p, X, y, X1, l, vis) -> float:
         lid, kind = l["id"], l.get("type")
-        y = self.label(p, X, y, {"slot": "PICTURE SLOT", "text": "TEXT", "image": "IMAGE", "shape": "SHAPE"}.get(kind, "LAYER"), vis)
-        y = self.field(p, X, y, X1, "Id", f"id:{lid}", lid, lambda v: self.rename_layer(lid, v), vis)
+        y = self.label(p, X, y, {"slot": _("PICTURE SLOT"), "text": _("TEXT"), "image": _("IMAGE"), "shape": _("SHAPE")}.get(kind, _("LAYER")), vis)
+        y = self.field(p, X, y, X1, _("Id"), f"id:{lid}", lid, lambda v: self.rename_layer(lid, v), vis)
         if kind in ("slot", "text"):
-            y = self.field(p, X, y, X1, "Label", f"lab:{lid}", l.get("label", ""),
+            y = self.field(p, X, y, X1, _("Label"), f"lab:{lid}", l.get("label", ""),
                            lambda v: self.set(lid, "label", v.strip()), vis)
         y = self.box_fields(p, X, y, X1, l, vis)
         if kind == "slot":
@@ -961,20 +973,20 @@ class EditorPage(CanvasPage, tk.Frame):
         elif kind == "shape":
             y = self.shape_settings(p, X, y, X1, l, vis)
         elif kind == "image":
-            y = self.pill_row(p, X, y, X1, "Fit", [("cover", "Cover"), ("contain", "Fit in"), ("stretch", "Stretch")],
+            y = self.pill_row(p, X, y, X1, _("Fit"), [("cover", _("Cover")), ("contain", _("Fit in")), ("stretch", _("Stretch"))],
                               l.get("fit", "cover"), lambda v: self.set(lid, "fit", v), f"fit:{lid}", vis)
             if vis(y):
-                p.text(X, y + 13, "File", 9, fill=DIM, anchor="w")
+                p.text(X, y + 13, _("File"), 9, fill=DIM, anchor="w")
                 p.text(X + 92, y + 13, self.fit(l.get("file", ""), 9, "", X1 - X - 92 - 90), 9, fill=WHITE, anchor="w")
 
                 def replace():
-                    f = filedialog.askopenfilename(parent=self, title="Picture",
-                                                   filetypes=[("Pictures", "*.png *.jpg *.jpeg *.webp")])
+                    f = filedialog.askopenfilename(parent=self, title=_("Picture"),
+                                                   filetypes=[(_("Pictures"), "*.png *.jpg *.jpeg *.webp")])
                     if f:
                         self.set(lid, "file", self.copy_in(Path(f)))
-                self.button(p, (X1 - 84, y + 1, X1, y + 25), "Replace…", replace, f"rep:{lid}")
+                self.button(p, (X1 - 84, y + 1, X1, y + 25), _("Replace…"), replace, f"rep:{lid}")
             y += 32
-        y = self.slider_row(p, X, y, X1, "Opacity", f"op:{lid}", float(l.get("opacity", 1)), 0, 1, 0.01,
+        y = self.slider_row(p, X, y, X1, _("Opacity"), f"op:{lid}", float(l.get("opacity", 1)), 0, 1, 0.01,
                             lambda v: self.set(lid, "opacity", None if v >= 1 else round(v, 2)), vis, 1)
         return y
 
@@ -983,78 +995,78 @@ class EditorPage(CanvasPage, tk.Frame):
         shadows are kept as they are (docs/template-format.md)."""
         lid = l["id"]
         if l.get("gradient"):
-            note = "Filled with a gradient: its colours are in template.json (Open folder)."
+            note = _("Filled with a gradient: its colours are in template.json (Open folder).")
             hh = p.text_h(note, 8, "", X1 - X - 92, 2)
             if vis(y, hh):
                 p.text(X + 92, y, note, 8, fill=FAINT, width=X1 - X - 92, lines=2)
             y += hh + 6
         else:
-            y = self.colour(p, X, y, X1 - X, "Colour", f"fill:{lid}", l.get("fill", "#ffffff"),
+            y = self.colour(p, X, y, X1 - X, _("Colour"), f"fill:{lid}", l.get("fill", "#ffffff"),
                             lambda c: self.set(lid, "fill", c)) if vis(y) else y + 34
         if l.get("shape", "rect") == "rect":
-            y = self.slider_row(p, X, y, X1, "Corners", f"rad:{lid}", float(l.get("radius", 0)), 0, 200, 1,
+            y = self.slider_row(p, X, y, X1, _("Corners"), f"rad:{lid}", float(l.get("radius", 0)), 0, 200, 1,
                                 lambda v: self.set(lid, "radius", int(v) or None), vis, 0)
-        y = self.slider_row(p, X, y, X1, "Frosted", f"blur:{lid}", float(l.get("blur", 0)), 0, 60, 1,
+        y = self.slider_row(p, X, y, X1, _("Frosted"), f"blur:{lid}", float(l.get("blur", 0)), 0, 60, 1,
                             lambda v: self.set(lid, "blur", int(v) or None), vis, 0)
-        y = self.slider_row(p, X, y, X1, "Soft edge", f"soft:{lid}", float(l.get("soft", 0)), 0, 300, 1,
+        y = self.slider_row(p, X, y, X1, _("Soft edge"), f"soft:{lid}", float(l.get("soft", 0)), 0, 300, 1,
                             lambda v: self.set(lid, "soft", int(v) or None), vis, 0)
         return y
 
     def slot_settings(self, p, X, y, X1, l, vis) -> float:
         from Template_Generator import filters
         lid = l["id"]
-        y = self.label(p, X, y + 4, "Kind (which Library pictures)", vis)
+        y = self.label(p, X, y + 4, _("Kind (which Library pictures)"), vis)
         if vis(y, 54):
             self.pills(p, X, y, X1 - X, [(k, k) for k in KINDS[:4]], l.get("kind", "character"),
                        lambda v: self.set(lid, "kind", v), f"kind:{lid}", h=24)
             self.pills(p, X, y + 28, X1 - X, [(k, k) for k in KINDS[4:]], l.get("kind", "character"),
                        lambda v: self.set(lid, "kind", v), f"kind2:{lid}", h=24)
         y += 62
-        y = self.pill_row(p, X, y, X1, "Fit", [("cover", "Fill the box"), ("contain", "Fit in it")],
+        y = self.pill_row(p, X, y, X1, _("Fit"), [("cover", _("Fill the box")), ("contain", _("Fit in it"))],
                           l.get("fit", "cover"), lambda v: self.set(lid, "fit", v), f"fit:{lid}", vis)
         ax, ay = l.get("align", [0.5, 0.5])
-        y = self.pill_row(p, X, y, X1, "Across", [(0.0, "Left"), (0.5, "Center"), (1.0, "Right")], ax,
+        y = self.pill_row(p, X, y, X1, _("Across"), [(0.0, _("Left")), (0.5, _("Center")), (1.0, _("Right"))], ax,
                           lambda v: self.set(lid, "align", [v, ay]), f"ax:{lid}", vis)
-        y = self.pill_row(p, X, y, X1, "Down", [(0.0, "Top"), (0.5, "Middle"), (1.0, "Bottom")], ay,
+        y = self.pill_row(p, X, y, X1, _("Down"), [(0.0, _("Top")), (0.5, _("Middle")), (1.0, _("Bottom"))], ay,
                           lambda v: self.set(lid, "align", [ax, v]), f"ay:{lid}", vis)
-        y = self.pill_row(p, X, y, X1, "Cut to box", [(True, "Yes"), (False, "No")], l.get("clip", True),
+        y = self.pill_row(p, X, y, X1, _("Cut to box"), [(True, _("Yes")), (False, _("No"))], l.get("clip", True),
                           lambda v: self.set(lid, "clip", None if v else False), f"clip:{lid}", vis)
         looks = [n for n, v in filters.load().get("looks", {}).items() if not n.startswith("_") and isinstance(v, dict)]
-        y = self.label(p, X, y + 2, "Look (Looks mode)", vis)
-        opts = [("", "None")] + [(n, n) for n in looks]
+        y = self.label(p, X, y + 2, _("Look (Looks mode)"), vis)
+        opts = [("", _("None"))] + [(n, n) for n in looks]
         for i in range(0, len(opts), 3):
             if vis(y, 26):
                 self.pills(p, X, y, X1 - X, opts[i:i + 3], l.get("look", ""), lambda v: self.set(lid, "look", v),
                            f"look:{lid}:{i}", h=24)
             y += 28
         texts = [x["id"] for x in jt.layers(self.t, "text")]
-        y = self.label(p, X, y + 4, "Its name goes into the text", vis)
+        y = self.label(p, X, y + 4, _("Its name goes into the text"), vis)
         opts = [("", "—")] + [(i, i) for i in texts]
         for i in range(0, len(opts), 3):
             if vis(y, 26):
                 self.pills(p, X, y, X1 - X, opts[i:i + 3], l.get("name_to", ""),
                            lambda v: self.set(lid, "name_to", v), f"nto:{lid}:{i}", h=24)
             y += 28
-        y = self.field(p, X, y + 4, X1, "Row", f"row:{lid}", l.get("row", ""),
+        y = self.field(p, X, y + 4, X1, _("Row"), f"row:{lid}", l.get("row", ""),
                        lambda v: self.set(lid, "row", v.strip()), vis)
-        hint = "slots with the same row sit side by side on the Card page"
+        hint = _("slots with the same row sit side by side on the Card page")
         hh = p.text_h(hint, 8, "", X1 - X - 92, 2)
         if vis(y, hh):
             p.text(X + 92, y - 4, hint, 8, fill=FAINT, width=X1 - X - 92, lines=2)
         y += hh
-        y = self.pill_row(p, X, y, X1, "Required", [(True, "Yes"), (False, "No")], bool(l.get("required")),
+        y = self.pill_row(p, X, y, X1, _("Required"), [(True, _("Yes")), (False, _("No"))], bool(l.get("required")),
                           lambda v: self.set(lid, "required", v or None), f"req:{lid}", vis)
         return y
 
     def text_settings(self, p, X, y, X1, l, vis) -> float:
         lid = l["id"]
-        y = self.field(p, X, y, X1, "Default text", f"txt:{lid}", l.get("text", "").replace("\n", " / "),
+        y = self.field(p, X, y, X1, _("Default text"), f"txt:{lid}", l.get("text", "").replace("\n", " / "),
                        lambda v: self.set(lid, "text", v.replace(" / ", "\n")), vis)
-        y = self.field(p, X, y, X1, "Font", f"font:{lid}", l.get("font", ""), lambda v: self.set(lid, "font", v.strip()),
+        y = self.field(p, X, y, X1, _("Font"), f"font:{lid}", l.get("font", ""), lambda v: self.set(lid, "font", v.strip()),
                        vis)
         found = jt.find_font(l.get("font", ""))[0] if l.get("font") else None
         if vis(y, 20):
-            p.text(X + 92, y - 4, "installed ✓" if found else "not found: Bahnschrift is used", 8,
+            p.text(X + 92, y - 4, self.fit(_("installed ✓") if found else _("not found: Bahnschrift is used"), 8, "", X1 - X - 92), 8,
                    fill=FAINT if found else GOLD_HEX)
         y += 16
         for i in range(0, len(FONTS), 3):
@@ -1062,17 +1074,17 @@ class EditorPage(CanvasPage, tk.Frame):
                 self.pills(p, X + 92, y, X1 - X - 92, [(f, FONT_LABELS.get(f, f)) for f in FONTS[i:i + 3]], l.get("font", ""),
                            lambda v: self.set(lid, "font", v), f"fonts:{lid}:{i}", h=24)
             y += 28
-        y = self.slider_row(p, X, y + 2, X1, "Size", f"size:{lid}", float(l.get("size", 48)), 8, 300, 1,
+        y = self.slider_row(p, X, y + 2, X1, _("Size"), f"size:{lid}", float(l.get("size", 48)), 8, 300, 1,
                             lambda v: self.set(lid, "size", int(v)), vis, 48)
-        y = self.colour(p, X, y, X1 - X, "Colour", f"col:{lid}", l.get("color", "#ffffff"),
+        y = self.colour(p, X, y, X1 - X, _("Colour"), f"col:{lid}", l.get("color", "#ffffff"),
                         lambda c: self.set(lid, "color", c)) if vis(y) else y + 34
-        y = self.pill_row(p, X, y, X1, "Across", [("left", "Left"), ("center", "Center"), ("right", "Right")],
+        y = self.pill_row(p, X, y, X1, _("Across"), [("left", _("Left")), ("center", _("Center")), ("right", _("Right"))],
                           l.get("align", "center"), lambda v: self.set(lid, "align", v), f"ta:{lid}", vis)
-        y = self.pill_row(p, X, y, X1, "Down", [("top", "Top"), ("middle", "Middle"), ("bottom", "Bottom")],
+        y = self.pill_row(p, X, y, X1, _("Down"), [("top", _("Top")), ("middle", _("Middle")), ("bottom", _("Bottom"))],
                           l.get("valign", "middle"), lambda v: self.set(lid, "valign", v), f"tv:{lid}", vis)
-        y = self.slider_row(p, X, y, X1, "Lines", f"lines:{lid}", float(l.get("lines", 1)), 1, 6, 1,
+        y = self.slider_row(p, X, y, X1, _("Lines"), f"lines:{lid}", float(l.get("lines", 1)), 1, 6, 1,
                             lambda v: self.set(lid, "lines", int(v)), vis, 1)
-        y = self.pill_row(p, X, y, X1, "Capitals", [(True, "ALL CAPS"), (False, "As typed")], bool(l.get("upper")),
+        y = self.pill_row(p, X, y, X1, _("Capitals"), [(True, _("ALL CAPS")), (False, _("As typed"))], bool(l.get("upper")),
                           lambda v: self.set(lid, "upper", v or None), f"up:{lid}", vis)
         st = l.get("stroke") or {}
 
@@ -1080,13 +1092,13 @@ class EditorPage(CanvasPage, tk.Frame):
             s = dict(self.layer(lid).get("stroke") or {"width": 0, "color": "#000000"})
             s[k] = v
             self.set(lid, "stroke", s if s.get("width") else None)
-        y = self.slider_row(p, X, y, X1, "Outline", f"sw:{lid}", float(st.get("width", 0)), 0, 20, 1,
+        y = self.slider_row(p, X, y, X1, _("Outline"), f"sw:{lid}", float(st.get("width", 0)), 0, 20, 1,
                             lambda v: set_stroke("width", int(v)), vis, 0)
         if st.get("width"):
-            y = self.colour(p, X, y, X1 - X, "Outline col.", f"scol:{lid}", st.get("color", "#000000"),
+            y = self.colour(p, X, y, X1 - X, _("Outline col."), f"scol:{lid}", st.get("color", "#000000"),
                             lambda c: set_stroke("color", c)) if vis(y) else y + 34
         sh = l.get("shadow") if isinstance(l.get("shadow"), dict) else None
-        y = self.pill_row(p, X, y, X1, "Shadow", [(True, "On"), (False, "Off")], bool(sh),
+        y = self.pill_row(p, X, y, X1, _("Shadow"), [(True, _("On")), (False, _("Off"))], bool(sh),
                           lambda v: self.set(lid, "shadow", {"x": 4, "y": 6, "radius": 0, "grow_radius": 0,
                                                               "color": "black", "opacity": 0.85} if v else None),
                           f"sh:{lid}", vis)
@@ -1095,18 +1107,18 @@ class EditorPage(CanvasPage, tk.Frame):
                 s = dict(self.layer(lid).get("shadow") or {})
                 s[k] = v
                 self.set(lid, "shadow", s)
-            for key, lab, lo, hi, step in (("x", "Shadow →", -40, 40, 1), ("y", "Shadow ↓", -40, 40, 1),
-                                           ("radius", "Blur", 0, 30, 0.5), ("opacity", "Opacity", 0, 1, 0.01)):
+            for key, lab, lo, hi, step in (("x", _("Shadow →"), -40, 40, 1), ("y", _("Shadow ↓"), -40, 40, 1),
+                                           ("radius", _("Blur"), 0, 30, 0.5), ("opacity", _("Opacity"), 0, 1, 0.01)):
                 y = self.slider_row(p, X, y, X1, lab, f"sh{key}:{lid}", float(sh.get(key, 0)), lo, hi, step,
                                     lambda v, key=key: set_sh(key, v), vis)
         slots = [s["id"] for s in jt.layers(self.t, "slot")]
-        y = self.label(p, X, y + 4, "Typed on the Card page under", vis)
-        opts = [("", "the row below")] + [(s, s) for s in slots]
+        y = self.label(p, X, y + 4, _("Typed on the Card page under"), vis)
+        opts = [("", _("the row below"))] + [(s, s) for s in slots]
         for i in range(0, len(opts), 3):
             if vis(y, 26):
                 self.pills(p, X, y, X1 - X, opts[i:i + 3], l.get("column", ""), lambda v: self.set(lid, "column", v),
                            f"tcol:{lid}:{i}", h=24)
             y += 28
-        y = self.pill_row(p, X, y + 4, X1, "Required", [(True, "Yes"), (False, "No")], bool(l.get("required")),
+        y = self.pill_row(p, X, y + 4, X1, _("Required"), [(True, _("Yes")), (False, _("No"))], bool(l.get("required")),
                           lambda v: self.set(lid, "required", v or None), f"treq:{lid}", vis)
         return y

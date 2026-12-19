@@ -17,6 +17,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from studio.i18n import _, N_
+
 APP_DIR = Path(__file__).resolve().parent.parent
 LANCZOS_KEY = "lanczos"
 
@@ -30,15 +32,15 @@ ENGINES = [
 
 # model file name -> label shown in the window (others are shown by their file name). First found = default.
 LABELS = {
-    "realesrgan-x4plus-anime": "Anime art (Real-ESRGAN)",
-    "digital-art-4x": "Anime art (Real-ESRGAN)",
+    "realesrgan-x4plus-anime": N_("Anime art (Real-ESRGAN)"),
+    "digital-art-4x": N_("Anime art (Real-ESRGAN)"),
     "ultrasharp-4x": "UltraSharp",
-    "remacri-4x": "Remacri (soft, natural)",
-    "high-fidelity-4x": "High fidelity",
-    "ultramix-balanced-4x": "UltraMix balanced",
-    "upscayl-standard-4x": "Upscayl standard",
-    "realesrgan-x4plus": "Photo (Real-ESRGAN)",
-    "upscayl-lite-4x": "Upscayl lite (fast)",
+    "remacri-4x": N_("Remacri (soft, natural)"),
+    "high-fidelity-4x": N_("High fidelity"),
+    "ultramix-balanced-4x": N_("UltraMix balanced"),
+    "upscayl-standard-4x": N_("Upscayl standard"),
+    "realesrgan-x4plus": N_("Photo (Real-ESRGAN)"),
+    "upscayl-lite-4x": N_("Upscayl lite (fast)"),
 }
 SKIP = ("realesr-animevideov3",)   # video models: weaker on still pictures
 
@@ -70,7 +72,7 @@ def find_models() -> list[Model]:
             found[name] = Model(name, label, str(exe_path), str(mdir), scale)
     order = list(LABELS)
     out = sorted(found.values(), key=lambda m: order.index(m.key) if m.key in order else 99)
-    return out + [Model(LANCZOS_KEY, "Lanczos (no AI)")]
+    return out + [Model(LANCZOS_KEY, N_("Lanczos (no AI)"))]
 
 
 def _run(model: Model, files: list[Path], out_dir: Path, cancel=None):
@@ -85,7 +87,7 @@ def _run(model: Model, files: list[Path], out_dir: Path, cancel=None):
                             cwd=str(Path(model.exe).parent))
     while True:
         try:
-            out, _ = proc.communicate(timeout=0.5)
+            out, _err = proc.communicate(timeout=0.5)
             break
         except subprocess.TimeoutExpired:
             if cancel is not None and cancel():
@@ -122,7 +124,8 @@ def upscale(images: list[Image.Image], size: tuple[int, int], model: Model | Non
                 f = src / f"{j}.png"
                 im.convert("RGB").save(f, compress_level=1)
                 files.append(f)
-            say(f"AI upscale {model.scale}x" + (f" (pass {i + 1}/{passes})" if passes > 1 else "") + "…")
+            say(_("AI upscale {scale}x (pass {i}/{n})…").format(scale=model.scale, i=i + 1, n=passes) if passes > 1
+                else _("AI upscale {scale}x…").format(scale=model.scale))
             _run(model, files, dst, cancel)
             cur = [Image.open(dst / f.name).convert("RGB") for f in files]
             for im in cur:

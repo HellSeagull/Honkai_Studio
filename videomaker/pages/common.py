@@ -12,6 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from studio.i18n import _, N_
 from .. import identify as idf
 from ..engine import IMAGE_EXT
 from ..engine import PresetBook, Project, default_rules_path, probe
@@ -24,7 +25,8 @@ THUMBS = APP_DIR / "study" / "cache" / "thumbs"
 RECORDER_CONFIG = APP_DIR / "Recorder" / "config.json"
 
 SIDE_COL = 380                         # the right column of a page (notices, tools)
-STEPS = [("video", "Recordings"), ("card", "Card"), ("clips", "Clips"), ("music", "Music"), ("render", "Render"), ("done", "Done")]
+STEPS = [("video", N_("Recordings")), ("card", N_("Card")), ("clips", N_("Clips")), ("music", N_("Music")),
+         ("render", N_("Render")), ("done", N_("Done"))]       # (page key, label: translated where drawn)
 
 
 # ================================================================ model
@@ -96,16 +98,16 @@ def set_recorder_base(folder: str) -> str:
         try:
             cfg = json.loads(RECORDER_CONFIG.read_text(encoding="utf-8-sig"))
         except ValueError as e:
-            return f"Recorder\\config.json can't be read ({e}): fix it first."
+            return _("Recorder\\config.json can't be read ({error}): fix it first.").format(error=e)
         except OSError as e:
-            return f"Recorder\\config.json can't be read: {e}"
+            return _("Recorder\\config.json can't be read: {error}").format(error=e)
     else:
         cfg = {}
     cfg["output_dir"] = str(Path(folder))
     try:
         RECORDER_CONFIG.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
     except OSError as e:
-        return f"Recorder\\config.json can't be written: {e}"
+        return _("Recorder\\config.json can't be written: {error}").format(error=e)
     return ""
 
 
@@ -173,7 +175,7 @@ class ProjectPage:
             try:
                 self.cproj = Project.load(path)
             except Exception as e:
-                self.cproj, self.message = None, f"⚠ Can't read {Path(path).name}: {e}"
+                self.cproj, self.message = None, _("⚠ Can't read {name}: {error}").format(name=Path(path).name, error=e)
                 return None
             self.cproj_key = key
             self.project_path = path
@@ -192,7 +194,7 @@ class ProjectPage:
             try:
                 self.book = PresetBook(path)
             except Exception as e:
-                self.message = f"⚠ rules.json: {e}"
+                self.message = _("⚠ rules.json: {error}").format(error=e)
             self._rules_mt = mt
         pr = self.cproj.preset if self.cproj else ""
         return self.book.ruleset(pr) if pr in self.book.presets else None
@@ -252,7 +254,7 @@ class ProjectPage:
             data = json.loads(path.read_text(encoding="utf-8"))
             pr = data["presets"][preset]
         except Exception as e:
-            self.message = f"⚠ Can't open the rules of {preset or 'this run'}: {e}"
+            self.message = _("⚠ Can't open the rules of {preset}: {error}").format(preset=preset or _("this run"), error=e)
             return self.redraw()
         rules = pr.setdefault("rules", [])
         is_music = lambda r: r.get("section") == "music"
@@ -280,25 +282,26 @@ class ProjectPage:
             music = copy.deepcopy(pr.get("music", {}))
             during = list(MUSIC_DURING)
             groups = [
-                sh.Rows("Music rules", rows, [sh.Field("name", "Name", "text", 260), sh.Field("match", "File name", "text", 150),
-                                              sh.Field("volume", "Volume", "num", 60), sh.Field("repeat", "Repeat", "text", 60)],
+                sh.Rows(_("Music rules"), rows, [sh.Field("name", _("Name"), "text", 260), sh.Field("match", _("File name"), "text", 150),
+                                                 sh.Field("volume", _("Volume"), "num", 60), sh.Field("repeat", _("Repeat"), "text", 60)],
                         new={"name": "New music rule", "match": "*", "volume": 0.5,
                              "_uses": [{"during": "content", "start": "0:00", "duration": 0}]},
-                        sub=sh.Sub("_uses", [sh.Field("during", "Plays during", "choice", 150, tuple(during)),
-                                             sh.Field("start", "from", "time", 64), sh.Field("duration", "for (s, 0 = all)", "num", 60)],
-                                   {"during": "content", "start": "0:00", "duration": 0}, "part"),
-                        note="The first rule whose file name matches a track is used (* = any). Repeat: 1, 2, 3… or fill."),
-                sh.Form("Music defaults of new projects", music, [
-                    sh.Field("volume", "Music volume", "num", 70, hint="0 - 1"),
-                    sh.Field("during", "Plays during", "choice", 170, tuple(during)),
-                    sh.Field("loop", "Loop the music", "bool"),
-                    sh.Field("fade_in", "Fade in", "num", 70, hint="s"),
-                    sh.Field("fade_out", "Fade out", "num", 70, hint="s"),
-                    sh.Field("duck.threshold_db", "Ducking threshold", "num", 70, hint="dB"),
-                    sh.Field("duck.ratio", "Ducking ratio", "num", 70),
-                    sh.Field("duck.attack_ms", "Ducking attack", "num", 70, hint="ms"),
-                    sh.Field("duck.release_ms", "Ducking release", "num", 70, hint="ms"),
-                    sh.Field("loudness_lufs", "Loudness target", "num", 70, hint="LUFS, -14 = YouTube, 0 = off")]),
+                        sub=sh.Sub("_uses", [sh.Field("during", _("Plays during"), "choice", 150, tuple(during)),
+                                             sh.Field("start", _("from"), "time", 64),
+                                             sh.Field("duration", _("for (s, 0 = all)"), "num", 60)],
+                                   {"during": "content", "start": "0:00", "duration": 0}, _("part")),
+                        note=_("The first rule whose file name matches a track is used (* = any). Repeat: 1, 2, 3… or fill.")),
+                sh.Form(_("Music defaults of new projects"), music, [
+                    sh.Field("volume", _("Music volume"), "num", 70, hint="0 - 1"),
+                    sh.Field("during", _("Plays during"), "choice", 170, tuple(during)),
+                    sh.Field("loop", _("Loop the music"), "bool"),
+                    sh.Field("fade_in", _("Fade in"), "num", 70, hint="s"),
+                    sh.Field("fade_out", _("Fade out"), "num", 70, hint="s"),
+                    sh.Field("duck.threshold_db", _("Ducking threshold"), "num", 70, hint="dB"),
+                    sh.Field("duck.ratio", _("Ducking ratio"), "num", 70),
+                    sh.Field("duck.attack_ms", _("Ducking attack"), "num", 70, hint="ms"),
+                    sh.Field("duck.release_ms", _("Ducking release"), "num", 70, hint="ms"),
+                    sh.Field("loudness_lufs", _("Loudness target"), "num", 70, hint=_("LUFS, -14 = YouTube, 0 = off"))]),
             ]
 
             def save():
@@ -315,20 +318,21 @@ class ProjectPage:
                         r["play"] = uses
                     out.append(r)
                 write([r for r in rules if not is_music(r)] + out, music)
-            title, sub = f"{name}: music", "Which part of each track plays where, and the preset's sound. Saved in rules.json."
+            title = _("{name}: music").format(name=name)
+            sub = _("Which part of each track plays where, and the preset's sound. Saved in rules.json.")
         else:
             rows = [copy.deepcopy(r) for r in rules if not is_music(r)]
             for r in rows:
                 r.setdefault("section", "any")
             secs = ("any",) + tuple(SECTIONS)
-            groups = [sh.Rows("Cut rules", rows, [
-                sh.Field("name", "Name", "text", 250), sh.Field("section", "Part", "choice", 110, secs),
-                sh.Field("match", "File name", "text", 110), sh.Field("start", "Start", "time", 60),
-                sh.Field("end", "End", "time", 60), sh.Field("duration", "Length", "num", 60),
-                sh.Field("speed", "Speed", "num", 52), sh.Field("volume", "Volume", "num", 52),
-                sh.Field("mute", "Mute", "bool", 46)],
+            groups = [sh.Rows(_("Cut rules"), rows, [
+                sh.Field("name", _("Name"), "text", 250), sh.Field("section", _("Part"), "choice", 110, secs),
+                sh.Field("match", _("File name"), "text", 110), sh.Field("start", _("Start"), "time", 60),
+                sh.Field("end", _("End"), "time", 60), sh.Field("duration", _("Length"), "num", 60),
+                sh.Field("speed", _("Speed"), "num", 52), sh.Field("volume", _("Volume"), "num", 52),
+                sh.Field("mute", _("Mute"), "bool", 46)],
                 new={"name": "New rule", "section": "content", "match": "*"},
-                note="Top to bottom, the first rule that matches a file cuts it. End below 0 = seconds before the clip's end.")]
+                note=_("Top to bottom, the first rule that matches a file cuts it. End below 0 = seconds before the clip's end."))]
 
             def save():
                 out = []
@@ -338,7 +342,8 @@ class ProjectPage:
                         r.pop("section")
                     out.append(r)
                 write(out + [r for r in rules if is_music(r)])
-            title, sub = f"{name}: cuts", "How each clip is cut, per part of the video. Saved in rules.json."
+            title = _("{name}: cuts").format(name=name)
+            sub = _("How each clip is cut, per part of the video. Saved in rules.json.")
         self.sheet = sh.Sheet(title, sub, groups, save)
         self.redraw()
 
@@ -347,7 +352,7 @@ class ProjectPage:
             return
         if not saved and self.sheet.popup:               # Escape closes an open picker first
             return self.sheet.close_popup()
-        msg = self.sheet.saved_msg or "Rules saved: the page uses them now."
+        msg = self.sheet.saved_msg or _("Rules saved: the page uses them now.")
         self.sheet = None
         self.message = msg if saved else self.message
         self.redraw()
@@ -396,7 +401,7 @@ class ProjectPage:
         if changed:
             self.save_clips()
         if bad:
-            self.message = "⚠ Not a number: " + ", ".join(bad) + " (kept the old value)"
+            self.message = _("⚠ Not a number: {list} (kept the old value)").format(list=", ".join(bad))
             for key in bad:
                 self.sentries[key].shown = None
         return changed
@@ -405,7 +410,7 @@ class ProjectPage:
     def folder_game(self) -> str:
         """The game shown ("HI3", "HSR"): the game pill of the recorder folder, else the game the recordings in
         the folder were read as. "" when nothing says (another folder, nothing read yet)."""
-        for exe, _ in GAMES:
+        for exe, _x in GAMES:
             if os.path.normcase(recorder_folder(exe)) == os.path.normcase(self.folder):
                 return GAME_OF.get(exe, "")
         games = [r.ident.game for r in self.recs.values() if r.ident and r.ident.game]

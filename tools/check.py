@@ -3,6 +3,7 @@
     .venv\\Scripts\\python tools\\check.py            compile every .py, then compare readings with the saved ones
     .venv\\Scripts\\python tools\\check.py --save     read everything again and save the results as the expected ones
     .venv\\Scripts\\python tools\\check.py --compile  only compile
+(each prints a one-line summary of the interface translations too: tools/i18n_check.py)
 
 What is read comes from checks.json at the root (yours, not shared: it lists your own files):
 
@@ -78,10 +79,21 @@ def read_charsheet(files: list[Path]) -> dict:
     return {str(f): (lambda r: f"E{r[0]} S{r[1]}" if r else "not read")(charsheet.read(f)) for f in files}
 
 
+def i18n_summary():
+    """One line from tools/i18n_check.py (texts per language); never fails the check."""
+    try:
+        sys.path.insert(0, str(ROOT / "tools"))
+        import i18n_check
+        i18n_check.main(["--summary"])
+    except Exception as e:
+        print(f"i18n: not checked ({e})")
+
+
 def main(argv: list[str]) -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.path.insert(0, str(ROOT))
     bad = compile_all()
+    i18n_summary()
     if "--compile" in argv:
         return 1 if bad else 0
     if not CHECKS.exists():

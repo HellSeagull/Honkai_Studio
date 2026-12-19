@@ -54,6 +54,33 @@ def _mean(levels: list[tuple[float, float]]) -> float | None:
     return 10 * math.log10(sum(10 ** (l / 10) * s for l, s in levels) / tot)
 
 
+def N_(text: str) -> str:                       # marks a text for studio/i18n (the page translates what automix() says)
+    return text
+
+
+_MESSAGES = [
+    (r"Listening to the clips \((?P<i>\d+)/(?P<n>\d+)\)…", N_("Listening to the clips ({i}/{n})…")),
+    (r"Listening to the music \((?P<i>\d+)/(?P<n>\d+)\)…", N_("Listening to the music ({i}/{n})…")),
+    (r"Auto mix: no music playing over the fights to balance \(final loudness set for YouTube\)\.",
+     N_("Auto mix: no music playing over the fights to balance (final loudness set for YouTube).")),
+    (r"Auto mix: the clips have no sound, the music plays at full volume\.",
+     N_("Auto mix: the clips have no sound, the music plays at full volume.")),
+    (r"Auto mix done: the music now sits just under the game sound, ducking is off and the whole video is levelled "
+     r"for YouTube\. Render to hear it \(the values stay editable on the right\)\.",
+     N_("Auto mix done: the music now sits just under the game sound, ducking is off and the whole video is "
+        "levelled for YouTube. Render to hear it (the values stay editable on the right).")),
+]
+
+
+def tr_msg(text: str, tr) -> str:
+    """What automix() says (progress lines and the result) through the translator tr; other text stays as it is."""
+    for rx, tpl in _MESSAGES:
+        m = re.fullmatch(rx, text)
+        if m:
+            return tr(tpl).format(**m.groupdict())
+    return text
+
+
 def automix(proj, rules, progress=lambda text: None) -> tuple[dict, str]:
     """(the settings to change, a plain sentence of what was done). The settings stay editable on the page."""
     clips = [c for c in plan(proj, rules) if c.section == "content" and not c.info.is_image

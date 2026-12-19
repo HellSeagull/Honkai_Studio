@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from studio.i18n import N_, _
+
 # user_settings.json keys whose value means "someone already used the app"
 USED_KEYS = ("channel_url", "intro_url", "outro_url", "music_library", "playlists", "inbox_folder", "render_folder",
              "finished_folder", "youtube_playlists", "publish_hour", "games", "gimp_folder")
@@ -79,13 +81,16 @@ def set_games(games: list[str]) -> str:
     cfg.save()
     err = rk.update_config({"game_process": rk.game_processes(games)})
     titles = ", ".join(t for g, t, _ in all_games() if g in games)
-    return err or f"Games: {titles}. The Recorder follows their windows."
+    return err or _("Games: {games}. The Recorder follows their windows.").format(games=titles)
 
 
-LINKS = [("channel_url", "Your channel", "Written in the descriptions of your videos and cards.",
+# (key, name, what it is, example): name and what are English (N_), shown with _()
+LINKS = [("channel_url", N_("Your channel"), N_("Written in the descriptions of your videos and cards."),
           "https://www.youtube.com/@yourchannel"),
-         ("intro_url", "Intro video link", "The “Intro:” line of descriptions (a preset's own wins).", "https://…"),
-         ("outro_url", "Outro video link", "The “Outro:” line of descriptions (a preset's own wins).", "https://…")]
+         ("intro_url", N_("Intro video link"), N_("The “Intro:” line of descriptions (a preset's own wins)."),
+          "https://…"),
+         ("outro_url", N_("Outro video link"), N_("The “Outro:” line of descriptions (a preset's own wins)."),
+          "https://…")]
 
 
 def link(key: str) -> str:
@@ -106,10 +111,11 @@ def set_link(key: str, text: str) -> str:
     else:
         cfg.data.pop(key, None)
     cfg.save()
-    name = next(n for k, n, _, _ in LINKS if k == key)
+    name = _(next(n for k, n, *_rest in LINKS if k == key))
     if not text:
-        return f"{name}: none."
-    return f"{name}: {text}." + ("" if text.startswith(("http://", "https://")) else "  ⚠ Not a web link?")
+        return _("{link}: none.").format(link=name)
+    return _("{link}: {url}.").format(link=name, url=text) + (
+        "" if text.startswith(("http://", "https://")) else "  " + _("⚠ Not a web link?"))
 
 
 def default_music() -> str:
@@ -131,4 +137,4 @@ def finish() -> str:
         cfg.data["music_library"] = default_music()
         cfg.save()
     mark_done()
-    return "Setup done. Settings › Setup opens it again any time."
+    return _("Setup done. Settings › Setup opens it again any time.")

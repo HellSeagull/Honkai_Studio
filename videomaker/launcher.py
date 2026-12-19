@@ -32,6 +32,7 @@ from .engine import VIDEO_EXT, Renderer
 from .engine import PresetBook, Project, default_rules_path
 from .musicpicker import UserConfig
 from studio.canvaspage import CanvasPage
+from studio.i18n import _, ngettext
 from studio.switcher import draw_switch
 from .tgpage import TemplatePage
 # everything below used to live here: kept importable from videomaker.launcher
@@ -140,13 +141,13 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
             try:
                 self.book = PresetBook(default_rules_path())
                 self._rules_mt = None
-                self.say("rules.json changed: read again.")
+                self.say(_("rules.json changed: read again."))
             except Exception as e:
-                self.say(f"⚠ rules.json can't be read ({e}); the last good rules stay in use.")
+                self.say(_("⚠ rules.json can't be read ({error}); the last good rules stay in use.").format(error=e))
 
         def settings_changed():
             if self.cfg.reload():
-                self.say("user_settings.json changed: read again.")
+                self.say(_("user_settings.json changed: read again."))
 
         def tg_changed():
             self._tg_check = (None, None)
@@ -183,8 +184,9 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         self.pending = 0
         self.first_scan = True
         self.scan()
-        self.message = (f"Reading {self.pending} recordings…" if self.pending
-                        else "No recordings in this folder yet. New takes appear here as you save them.")
+        self.message = (ngettext("Reading {n} recording…", "Reading {n} recordings…", self.pending).format(n=self.pending)
+                        if self.pending
+                        else _("No recordings in this folder yet. New takes appear here as you save them."))
         self.redraw()
 
     def scan(self) -> bool:
@@ -221,7 +223,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
             self.jobs.put((self.gen, k))
             changed = True
             if not self.first_scan:
-                self.message = f"New take: {p.name}, reading it…"
+                self.message = _("New take: {name}, reading it…").format(name=p.name)
         self.first_scan = False
         return changed
 
@@ -255,7 +257,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
             except Exception as e:
                 import traceback
                 traceback.print_exc()
-                self.message = f"⚠ {type(e).__name__}: {e}"
+                self.message = _("⚠ {name}: {error}").format(name=type(e).__name__, error=e)
         changed = False
         while True:
             try:
@@ -270,7 +272,8 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         if changed:
             done = len(self.recs) - self.pending
             if self.page == "video":
-                self.message = f"Reading recordings… {done}/{len(self.recs)}" if self.pending else self.summary()
+                self.message = (_("Reading recordings… {done}/{total}").format(done=done, total=len(self.recs))
+                                if self.pending else self.summary())
             self.redraw()
         self.after(120, self.poll)
 
@@ -325,15 +328,15 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         used, cols = set(), []
         if card and card.teams:
             for t in sorted(card.teams):
-                boss = card.fights[t - 1][0] if t - 1 < len(card.fights) else f"Fight {t}"
-                team = Slot(f"team{t}", f"Team {t}", "team",
+                boss = card.fights[t - 1][0] if t - 1 < len(card.fights) else _("Fight {n}").format(n=t)
+                team = Slot(f"team{t}", _("Team {n}").format(n=t), "team",
                             [r for r in read if r.ident.kind == "team" and r.ident.team == t])
                 fight = Slot(f"fight{t}", boss, "fight",
                              [r for r in read if r.ident.kind == "fight" and r.ident.team == t])
                 cols.append([team, fight])
         elif self.preset() == "STARWARD":
             for i, (b, takes) in enumerate(self.boss_runs(read)):
-                cols.append([Slot(f"fight:{b}:{i}", b, "fight", takes)])
+                cols.append([Slot(f"fight:{b}:{i}", _(b) if b == "Boss not read" else b, "fight", takes)])
         else:
             bosses = []
             for r in read:
@@ -349,7 +352,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
             # each put before the fight of the same rank. Once the card is made they are matched by name (above).
             teams = sorted((r for r in read if r.ident.kind == "team"), key=lambda r: (r.mtime, r.path))
             for i, r in enumerate(teams):
-                slot = Slot(f"team{i + 1}", f"Team {i + 1}", "team", [r])
+                slot = Slot(f"team{i + 1}", _("Team {n}").format(n=i + 1), "team", [r])
                 if i < len(cols):
                     cols[i].insert(0, slot)
                 else:
@@ -417,13 +420,14 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         cols, loose = self.slots()
         missing = [s.title for c in cols for s in c if not s.takes]
         if not cols:
-            return idf.ocr_problem() or "Nothing recognised yet. Is this the recorder's folder?"
+            return idf.ocr_problem() or _("Nothing recognised yet. Is this the recorder's folder?")
         if missing:
-            return "Missing: " + ", ".join(missing)
+            return _("Missing: {list}").format(list=", ".join(missing))
         if not any(s.chosen for c in cols for s in c):
-            return "Nothing checked: click a take to use it."
-        return "Everything is here. Check the picks, then make the project." + \
-            (f"  ({len(loose)} other files ignored)" if loose else "")
+            return _("Nothing checked: click a take to use it.")
+        return _("Everything is here. Check the picks, then make the project.") + \
+            ("  " + ngettext("({n} other file ignored)", "({n} other files ignored)", len(loose)).format(n=len(loose))
+             if loose else "")
 
     # ------------------------------------------------------------ drawing
     def redraw_later(self):
@@ -491,7 +495,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
                 p.outline((SIDE_W / 2 - 25, cy - 25, SIDE_W / 2 + 25, cy + 25), 25, GOLD + (255,), 2)
                 p.rect((0, cy - 16, 3, cy + 16), GOLD + (255,))
             p.icon(SIDE_W / 2, cy, ic, 16, WHITE if active else FAINT)
-            p.text(SIDE_W / 2, cy + 31, name, 8, fill=DIM if active else FAINT, anchor="n")
+            p.text(SIDE_W / 2, cy + 31, self.fit(_(name), 8, "", SIDE_W - 4), 8, fill=DIM if active else FAINT, anchor="n")
 
         card = self.card()
         cols, loose = self.slots()
@@ -530,7 +534,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
             p.text(gx - tw / 2, 44, label, 10, "semi", fill="#1c1838" if active else WHITE, anchor="center")
             self.hits.append((box, lambda e=exe: self.switch_game(e), f"game:{exe}"))
             gx -= tw + 10
-        if not any(os.path.normcase(recorder_folder(e)) == os.path.normcase(self.folder) for e, _ in GAMES):
+        if not any(os.path.normcase(recorder_folder(e)) == os.path.normcase(self.folder) for e, _x in GAMES):
             p.text(gx - 6, 44, self.short_folder(), 9, fill=FAINT, anchor="e")
         # runs of several presets in the folder (e.g. Memorial + Superstring): one pill each, under the games
         here = self.presets_here()
@@ -569,7 +573,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         """The Notices panel (bottom left, or box). Every line is kept inside it: what doesn't fit ends with …"""
         nx0, ny0, nx1, ny1 = box or (120, h - 122, min(720, w - 470), h - 24)
         p.glass((nx0, ny0, nx1, ny1), 16, tint=(10, 8, 30, 90))
-        p.text(nx0 + 22, ny0 + 10, "Notices", 12, "semi")
+        p.text(nx0 + 22, ny0 + 10, self.fit(_("Notices"), 12, "semi", nx1 - nx0 - 44), 12, "semi")
         p.rect((nx0 + 23, ny0 + 37, nx0 + 41, ny0 + 40), YELLOW + (255,))
         tw, y, bottom = nx1 - nx0 - 44, ny0 + 47, ny1 - 6
         for i, (s, size, fill) in enumerate([(self.message if text is None else text, 10, DIM)]
@@ -608,7 +612,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         if page == self.page:
             return
         self.sheet = None
-        order = [s for s, _ in STEPS]
+        order = [s for s, _x in STEPS]
         if page in order and self.page in order:
             self.slide(order.index(page) - order.index(self.page))
         if self.page == "card":
@@ -624,7 +628,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         self.redraw()
 
     def later_steps(self):
-        self.message = "Render is still in Video Maker's window: the Render button on the Music page opens it."
+        self.message = _("Render is still in Video Maker's window: the Render button on the Music page opens it.")
         self.redraw()
 
     def preset(self) -> str:
@@ -641,14 +645,14 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         wait = getattr(self, "_study_wait", None)
         if wait and self.phases_saved_at(wait[0], "SUPERSTRING") > wait[1]:
             self._study_wait = None
-            pp, _ = self.final_video(self.slots()[0])
+            pp, _x = self.final_video(self.slots()[0])
             if pp:
-                self.write_description(pp, "Phases saved in Study.")
+                self.write_description(pp, _("Phases saved in Study."))
 
     def headline(self) -> str:
         p = self.preset()
         return {"MEMORIAL": "Memorial Arena", "SUPERSTRING": "Superstring", "STARWARD": "Starward",
-                "ANOMALY": "Anomaly"}.get(p, "Recordings")
+                "ANOMALY": "Anomaly"}.get(p) or _("Recordings")
 
     def short_folder(self) -> str:
         p = Path(self.folder)
@@ -665,13 +669,13 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
     def on_click(self, e):
         if self.page == "card":
             self.cv.focus_set()                       # leaving a text field keeps what was typed
-        fn, _, _ = self.hit(e)
+        fn, _k, _b = self.hit(e)
         if fn:
             fn()
 
     def on_double(self, e):
         """Double-click watches a take or a clip; anywhere else it counts as a second click (False)."""
-        _, key, _ = self.hit(e)
+        _f, key, _b = self.hit(e)
         if isinstance(key, tuple) and key[0] == "tile":
             os.startfile(key[1])   # watch it in the default player
         elif isinstance(key, tuple) and key[0] == "clip" and self.cproj:
@@ -702,7 +706,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         self.set_hover(key if fn else None, box)      # an overlay: moving the mouse never repaints the page
 
     def pick_folder(self):
-        f = filedialog.askdirectory(parent=self, initialdir=self.folder, title="Recordings folder")
+        f = filedialog.askdirectory(parent=self, initialdir=self.folder, title=_("Recordings folder"))
         if f:
             self.load(f)
 

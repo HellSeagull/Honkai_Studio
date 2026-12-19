@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 
+from studio.i18n import _, N_, weekday_short
+
 FILE = Path(__file__).resolve().parent.parent / "calendar.json"
 RULES = Path(__file__).resolve().parent.parent / "rules.json"
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
@@ -19,7 +21,7 @@ def load() -> dict:
     except FileNotFoundError:
         return {"games": {}}
     if not isinstance(d.get("games"), dict):
-        raise ValueError("no \"games\" in it")
+        raise ValueError(_("no \"games\" in it"))
     return d
 
 
@@ -32,7 +34,7 @@ def save(d: dict):
 
 
 def parse_hm(s: str) -> tuple[int, int]:
-    h, _, m = str(s).strip().partition(":")
+    h, _x, m = str(s).strip().partition(":")
     h, m = int(h), int(m or 0)
     if not (0 <= h < 24 and 0 <= m < 60):
         raise ValueError
@@ -41,12 +43,12 @@ def parse_hm(s: str) -> tuple[int, int]:
 
 def parse_end(s: str) -> tuple[int, int, int]:
     """'Wed 22:00' -> (2, 22, 0). Raises ValueError."""
-    day, _, hm = str(s).strip().partition(" ")
+    day, _x, hm = str(s).strip().partition(" ")
     try:
         wd = WEEKDAYS.index(day[:3].lower())
         return (wd,) + parse_hm(hm or "0:00")
     except ValueError:
-        raise ValueError(f"“{s}” is not a weekday and a time (like Wed 22:00)") from None
+        raise ValueError(_("“{text}” is not a weekday and a time (like Wed 22:00)").format(text=s)) from None
 
 
 def round_of(c: dict, offset: float, now: dt.datetime) -> dict:
@@ -62,12 +64,12 @@ def round_of(c: dict, offset: float, now: dt.datetime) -> dict:
                 return out
             days = float(c.get("days") or 0)
             if days <= 0:
-                raise ValueError("“days” must be more than 0")
+                raise ValueError(_("“days” must be more than 0"))
             h, m = parse_hm(c.get("at") or "04:00")
             try:
                 d0 = dt.date.fromisoformat(str(c["start"]).strip())
             except ValueError:
-                raise ValueError(f"start “{c['start']}” is not a date like 2026-12-01") from None
+                raise ValueError(_("start “{text}” is not a date like 2026-12-01").format(text=c["start"])) from None
             s0 = dt.datetime(d0.year, d0.month, d0.day, h, m, tzinfo=tz)
             span = dt.timedelta(days=days)
             k = (here - s0) // span
@@ -84,7 +86,7 @@ def round_of(c: dict, offset: float, now: dt.datetime) -> dict:
         if isinstance(ends, str):
             ends = [ends]
         if not ends:
-            raise ValueError("no end time (“ends”)")
+            raise ValueError(_("no end time (“ends”)"))
         nxt, prev = [], []
         for e in ends:
             wd, h, m = parse_end(e)
@@ -112,7 +114,7 @@ def round_of(c: dict, offset: float, now: dt.datetime) -> dict:
                 out["start"], out["end"] = max(t for t in occ if t < e0), e0
                 out["open"], out["next"] = False, s
     except (ValueError, TypeError) as e:
-        out["error"] = str(e) or "can't be read"
+        out["error"] = str(e) or _("can't be read")
     return out
 
 
@@ -156,15 +158,28 @@ def left(delta: dt.timedelta) -> str:
     d, rest = divmod(mins, 1440)
     h, m = divmod(rest, 60)
     if d:
-        return f"{d} d {h} h"
+        return _("{d} d {h} h").format(d=d, h=h)
     if h:
-        return f"{h} h {m:02d} min"
-    return f"{m} min"
+        return _("{h} h {m:02d} min").format(h=h, m=m)
+    return _("{m} min").format(m=m)
+
+
+MONTHS_SHORT = (N_("Jan"), N_("Feb"), N_("Mar"), N_("Apr"), N_("May"), N_("Jun"), N_("Jul"), N_("Aug"), N_("Sep"),
+                N_("Oct"), N_("Nov"), N_("Dec"))
+
+
+def month_short(m: int) -> str:
+    return _(MONTHS_SHORT[(m - 1) % 12])
+
+
+def day_text(t: dt.datetime) -> str:
+    """'Sat 19 Dec' in the interface language."""
+    return f"{weekday_short(t.weekday())} {t.day} {month_short(t.month)}"
 
 
 def local(t: dt.datetime) -> str:
     t = t.astimezone()
-    return f"{t:%a} {t.day} {t:%b} · {t:%H:%M}"
+    return f"{day_text(t)} · {t:%H:%M}"
 
 
 def presets() -> tuple:
@@ -330,4 +345,5 @@ def confirm(keys: list[str], now: dt.datetime | None = None):
 
 
 def describe(items: list[dict]) -> str:
-    return ", ".join(i["label"] + (f" (until {i['end']:%a %d %b %H:%M})" if i.get("end") else "") for i in items)
+    return ", ".join(i["label"] + (" " + _("(until {when})").format(when=f"{day_text(i['end'])} {i['end']:%H:%M}")
+                                   if i.get("end") else "") for i in items)

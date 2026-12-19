@@ -51,6 +51,20 @@ This project covers Honkai Impact 3rd and Honkai: Star Rail only; other games ar
 `library.json`; its detection and bundle details in `animestudio/games.json`; character/boss data in
 `gamedata.json`; its rounds and resets in `calendar.json`; OCR words and presets in `rules.json`.
 
+## Translations
+
+The interface text lives in the code as English, wrapped in `_("…")` (`studio/i18n.py`); each other language is one
+flat file `lang/<code>.json` (`{"English text": "Translation"}`), plus `"_name"` (the language's own name, shown in
+**Settings › Language**) and, if 0 takes the singular like in French, `"_plural": "n > 1"`.
+
+- **Add a language**: create `lang/<code>.json` with `{"_name": "Deutsch"}` (the code is the Windows language code:
+  `de`, `es`, `pt`…), then run `.venv\Scripts\python tools\i18n_check.py --update`: every text is added with an empty
+  value. Translate the values; an empty value shows the English text, so a half-done file works.
+- **Keep it up to date**: after a code change, `tools\i18n_check.py` lists missing and unused keys (`--update --prune`
+  adds / drops them) and texts whose `{placeholders}` differ from the English ones. Keep each `{name}` as it is.
+- Never translate preset or game names, your titles / tags / descriptions, or the OCR words of `videomaker/identify.py`.
+- Translations are often longer than English: run the app in your language and check that no text leaves its box.
+
 ## Never commit
 
 - Secrets: `youtube/client_secret.json`, `youtube/token.json`, `Card_Maker/secrets/`.

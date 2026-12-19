@@ -15,6 +15,8 @@ from pathlib import Path
 
 import numpy as np
 
+from studio.i18n import _
+
 from . import asslyrics, audio
 from .audio import NO_WINDOW, Song, ffmpeg
 from .lyrics import Line
@@ -130,7 +132,7 @@ def piece_frames(proc, n: int, W: int, H: int):
     video gives black."""
     size = W * H * 3
     last = None
-    for _ in range(n):
+    for _i in range(n):
         buf = proc.stdout.read(size) if proc is not None else b""
         if len(buf) == size:
             last = np.frombuffer(buf, np.uint8).reshape(H, W, 3)
@@ -197,7 +199,7 @@ def render(style: dict, song: Song, pieces: list[Piece], lines: list[Line], out:
     fps = float(vs.get("fps", 60))
     t_to = song.duration if t_to is None else min(song.duration, t_to)
     if progress:
-        progress(0.0, "Measuring the spectrum…")
+        progress(0.0, _("Measuring the spectrum…"))
     ov = make_overlay(style, song, lines, W, H, fps)
     work, flt = ass_setup(style, song, lines, ov, t_from, t_to)
     vf = ["-vf", f"setpts=PTS+{t_from:.4f}/TB,{flt},setpts=PTS-STARTPTS"] if work else []
@@ -243,7 +245,7 @@ def render(style: dict, song: Song, pieces: list[Piece], lines: list[Line], out:
                 enc.stdin.write(fr.data)
                 done += 1
                 if progress and done % 30 == 0:
-                    progress(done / total, f"Frame {done:,} of {total:,}")
+                    progress(done / total, _("Frame {done} of {total}").format(done=f"{done:,}", total=f"{total:,}"))
         enc.stdin.close()
         enc.wait()
         if enc.returncode != 0:
@@ -271,5 +273,5 @@ def render(style: dict, song: Song, pieces: list[Piece], lines: list[Line], out:
             shutil.rmtree(work, ignore_errors=True)
     tmp.replace(out)
     if progress:
-        progress(1.0, "Done")
+        progress(1.0, _("Done"))
     return out

@@ -59,7 +59,7 @@ The icon at the **top left** opens the mode switcher.
 |---|---|
 | **Video Maker** | Recordings → Card → Clips → Music → Render → Done: the whole video. [Guide](docs/guide.md#video-maker) |
 | **This week** | Which recurring content ends when, and whether you already posted it. [Details](docs/this-week.md) |
-| **Settings** (gear) | Backdrop, folders, video titles and tags, Recorder hotkeys, first-run Setup. [Guide](docs/guide.md#settings--folders-presets-recorder-setup) |
+| **Settings** (gear) | Backdrop, interface language (English / Français), folders, video titles and tags, Recorder hotkeys, first-run Setup. [Guide](docs/guide.md#settings--folders-presets-recorder-setup) |
 
 More tools are under **Advanced**: [Library](docs/library.md), [Looks and Template Editor](docs/editor-and-looks.md),
 [Card Maker](Card_Maker/README.md), [BG Remover](BG_Remover/README.md), [Music Video](docs/music-video.md),

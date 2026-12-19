@@ -35,6 +35,7 @@ for sub in ("BG_Remover", "Card_Maker"):          # their packages: bgremover, c
 from videomaker.theme import set_app_id, style_window   # noqa: E402
 
 from . import switcher                                    # noqa: E402
+from .i18n import _                                       # noqa: E402
 from .canvaspage import CanvasPage                        # noqa: E402
 
 try:
@@ -178,7 +179,8 @@ class Shell(BaseTk):
             except Exception as e:                 # a mode that can't start must not take the others down
                 traceback.print_exc()
                 from tkinter import messagebox
-                messagebox.showerror("Honkai Studio", f"{switcher.MODES[name][0]} could not start:\n\n{e}", parent=self)
+                messagebox.showerror("Honkai Studio", _("{mode} could not start:").format(mode=switcher.mode_name(name))
+                                     + f"\n\n{e}", parent=self)
                 return
             finally:
                 self.config(cursor="")
@@ -250,7 +252,7 @@ class Shell(BaseTk):
         view.lift()
         prev, self.active = self.active, name
         self._bind_keys(view)
-        self.title(f"Honkai Studio · {switcher.MODES[name][0]}")
+        self.title(f"Honkai Studio · {switcher.mode_name(name)}")
         if not shown:
             show = getattr(view, "on_show", None)
             if show:
@@ -337,6 +339,7 @@ class Shell(BaseTk):
             return self.after(int(wait * 1000) + 50, self._build_ahead)
         todo = self._ahead_list()
         if not todo:
+            self._ahead_idle = True                # relanguage() starts it again
             return
         name = todo[0]
         self._ahead_tried.add(name)
@@ -380,6 +383,32 @@ class Shell(BaseTk):
                     pass
         self.after(300, self._build_ahead)
 
+    # ------------------------------------------------------------ interface language
+    def relanguage(self):
+        """The interface language changed (Settings › Language, studio.i18n): shown at once, no restart. Canvas
+        pages take their text from _() at every repaint, so they only repaint; a mode built ahead and never shown is
+        built again (texts it made when it was built); a mode keeping texts of its own (Tk widgets, a message)
+        offers relanguage() and is asked instead."""
+        pd = self._pending
+        for name in list(self._fresh):
+            if name != self.active and (pd is None or pd["name"] != name) and \
+                    (self._ahead_painting is None or self._ahead_painting[0] != name):
+                self._drop(name)
+                self._ahead_tried.discard(name)
+        for v in list(self.views.values()):
+            hook = getattr(v, "relanguage", None) or getattr(v, "redraw_later", None)
+            if hook:
+                try:
+                    hook()
+                except Exception:
+                    traceback.print_exc()
+        if self.active:
+            self.title(f"Honkai Studio · {switcher.mode_name(self.active)}")
+        self.close_switcher()
+        if getattr(self, "_ahead_idle", False):
+            self._ahead_idle = False
+            self.after(500, self._build_ahead)
+
     # ------------------------------------------------------------ switcher
     def open_switcher(self, view):
         if self.flyout is not None:
@@ -408,21 +437,21 @@ class Shell(BaseTk):
                 pyw = d / ".venv" / "Scripts" / "pythonw.exe"
                 if not pyw.exists():
                     os.startfile(d / "setup.bat")
-                    return say("Recorder: first run, setting it up…")
+                    return say(_("Recorder: first run, setting it up…"))
                 subprocess.Popen([str(pyw), str(d / "app.py")], cwd=str(d))
                 try:
                     from studio import recorderkeys as rk
                     keys = rk.label(rk.hotkeys().get("save_replay", ""))
                 except Exception:
-                    keys = "its hotkey"
-                say(f"Recorder started: it waits in the tray ({keys} saves the last moments; "
-                    "Settings › Recorder changes the keys).")
+                    keys = _("its hotkey")
+                say(_("Recorder started: it waits in the tray ({keys} saves the last moments; "
+                      "Settings › Recorder changes the keys).").format(keys=keys))
             elif name == "templates":
                 d = ROOT / "Template_Generator"
                 os.startfile(d / "Template Generator.bat")
-                say("Opening the Template Generator (GIMP)…")
+                say(_("Opening the Template Generator (GIMP)…"))
         except OSError as e:
-            say(f"Could not start it: {e}")
+            say(_("Could not start it: {error}").format(error=e))
 
     # ------------------------------------------------------------ closing
     def close(self):

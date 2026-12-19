@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from studio.i18n import _, ngettext
 from ..engine import Project, default_rules_path, scan_folder
 from studio.look import YELLOW, YELLOW_INK, GOLD, WHITE, DIM, FAINT, GOLD_HEX, tile_picture, fmt_score, Paint
 from .common import APP_DIR, Rec, Slot, take_rank
@@ -29,17 +30,17 @@ class RecordingsPage:
 
         # notices: right column
         self.notices(p, w, h, box=side, extra=[
-            ("Not used: " + ", ".join(Path(r.path).name for r in loose)) if loose else ""])
+            _("Not used: {files}").format(files=", ".join(Path(r.path).name for r in loose)) if loose else ""])
 
         # the yellow button + the round one next to it (card folder)
         # an unchecked slot (a wrong reading) is left out of the project; a slot with no take still blocks
         ready = bool(cols) and not self.pending and all(s.takes for c in cols for s in c) \
             and any(s.chosen for c in cols for s in c)
         if card or not cols:
-            bx, by, bw, bh = self.big_button(p, w, h, "Make project", self.make_project if ready else self.not_ready,
+            bx, by, bw, bh = self.big_button(p, w, h, _("Make project"), self.make_project if ready else self.not_ready,
                                              ready)
         else:   # no card for this run yet: the next step is the card
-            bx, by, bw, bh = self.big_button(p, w, h, "Next: Card", lambda: self.show_page("card"), ready, "next")
+            bx, by, bw, bh = self.big_button(p, w, h, _("Next: Card"), lambda: self.show_page("card"), ready, "next")
         self.round_button(p, w - 36 - 37, by + bh / 2, "card", self.open_card_folder, "cards")
         slot = next((s for c in cols for s in c if s.key == self.takes_open), None)
         if slot:
@@ -67,9 +68,11 @@ class RecordingsPage:
             y = y0
             for slot in col:
                 is_team = slot.kind == "team"
+                count = (ngettext("{n} take", "{n} takes", len(slot.takes)).format(n=len(slot.takes))
+                         if slot.takes else _("missing"))
+                count_w = p.tw(count, 9)
                 p.text(cx + 2, y, slot.title.upper() if is_team else slot.title, 10 if is_team else 12, "semi",
-                       fill=GOLD_HEX if is_team else WHITE, width=cw - 70, lines=1)
-                count = f"{len(slot.takes)} take{'s' if len(slot.takes) != 1 else ''}" if slot.takes else "missing"
+                       fill=GOLD_HEX if is_team else WHITE, width=cw - 12 - count_w, lines=1)
                 p.text(cx + cw - 2, y + 3, count, 9, fill=FAINT if slot.takes else "#ff9f9f", anchor="ne")
                 y += head
                 if is_team:
@@ -85,19 +88,19 @@ class RecordingsPage:
         box = (x, y, x + w, y + th)
         self.tile(p, shown, box, selected=bool(chosen), dim=not chosen and self.hover_key != ("tile", getattr(shown, "path", "")))
         if shown:
-            label = (", ".join(names) or ", ".join(shown.ident.chars[:3]) or "Team screen") if chosen \
-                else "Left out  ·  click to use it"
+            label = (", ".join(names) or ", ".join(shown.ident.chars[:3]) or _("Team screen")) if chosen \
+                else _("Left out  ·  click to use it")
             p.text(x + 14, y + th - 12, label, 10, "semi", fill=WHITE if chosen else DIM, anchor="sw",
                    width=w - 28, lines=1)
             self.hits.append((box, lambda s=slot, r=shown: self.choose(s, r), ("tile", shown.path)))
         else:
-            p.text(x + w / 2, y + th / 2, "No team clip yet", 10, fill=FAINT, anchor="center")
+            p.text(x + w / 2, y + th / 2, self.fit(_("No team clip yet"), 10, "", w - 16), 10, fill=FAINT, anchor="center")
 
     def draw_fights(self, p, slot, x, y, w, th):
         takes = sorted(slot.takes, key=take_rank, reverse=True)
         if not takes:
             p.glass((x, y, x + w, y + th), 14, tint=(0, 0, 0, 40))
-            p.text(x + w / 2, y + th / 2, "No fight recorded yet", 10, fill=FAINT, anchor="center")
+            p.text(x + w / 2, y + th / 2, self.fit(_("No fight recorded yet"), 10, "", w - 16), 10, fill=FAINT, anchor="center")
             return
         chosen = next((r for r in takes if r.path == slot.chosen), None)
         shown = chosen or takes[0]          # unchecked (a wrong reading): the best take, dimmed, click to use it
@@ -107,7 +110,7 @@ class RecordingsPage:
         big = fmt_score(sc) if sc is not None or shown.ident.game != "HSR" else shown.ident.mode
         p.text(x + 14, y + th - 32, big, 20 if sc is not None else 15, "semi", fill=WHITE if chosen else DIM,
                anchor="sw", width=w - 28, lines=1)
-        line = self.take_line(shown) if chosen else "Left out  ·  click to use it"
+        line = self.take_line(shown) if chosen else _("Left out  ·  click to use it")
         p.text(x + 14, y + th - 12, line, 9, fill=DIM, anchor="sw", width=w - 28, lines=1)
         self.hits.append((box, lambda s=slot, r=shown: self.choose(s, r), ("tile", shown.path)))
         # the other takes: a row of chips, best score first
@@ -120,7 +123,8 @@ class RecordingsPage:
             if i == per_row - 1 and len(others) > per_row:
                 hot = self.hover_key == f"more:{slot.key}"
                 p.glass((bx, y, bx + chip_w, y + chip_h), 10, tint=(255, 255, 255, 60 if hot else 30))
-                p.text(bx + chip_w / 2, y + chip_h / 2, f"+{len(others) - per_row + 1} more", 9, "semi",
+                p.text(bx + chip_w / 2, y + chip_h / 2, self.fit(_("+{n} more").format(n=len(others) - per_row + 1), 9, "semi",
+                                                                 chip_w - 8), 9, "semi",
                        fill=WHITE if hot else DIM, anchor="center")
                 self.hits.append(((bx, y, bx + chip_w, y + chip_h), lambda k=slot.key: self.open_takes(k),
                                   f"more:{slot.key}"))
@@ -151,8 +155,9 @@ class RecordingsPage:
         p.glass((x0, y0, x1, y1), 22, tint=(24, 18, 60, 200))
         self.hits.append(((x0, y0, x1, y1), lambda: None, "takes"))       # clicks inside don't close
         p.text(x0 + 28, y0 + 22, slot.title, 18, "semi")
-        p.text(x0 + 28, y0 + 56, f"{len(takes)} takes  ·  best score first  ·  click one to use it, the checked "
-               "one to leave this out, double-click to watch it", 10, fill=DIM, width=x1 - x0 - 200, lines=1)
+        p.text(x0 + 28, y0 + 56, ngettext("{n} take", "{n} takes", len(takes)).format(n=len(takes)) + "  ·  "
+               + _("best score first  ·  click one to use it, the checked one to leave this out, double-click to "
+                   "watch it"), 10, fill=DIM, width=x1 - x0 - 200, lines=2)
         cx, cy = x1 - 34, y0 + 34
         hot = self.hover_key == "close"
         p.circle(cx, cy, 36, (255, 255, 255, 60 if hot else 30))
@@ -177,7 +182,7 @@ class RecordingsPage:
             p.text(bx + 10, by + th - 8, fmt_score(r.ident.score), 14, "semi", anchor="sw")
             when = time.strftime("%H:%M", time.localtime(r.mtime)) if r.mtime else ""
             p.text(bx + 2, by + th + 8, f"#{start + i + 1}  ·  {when}  ·  {self.take_line(r).split('  ·  ', 1)[-1]}",
-                   9, fill=DIM, width=tw)
+                   9, fill=DIM, width=tw, lines=1)
             self.hits.append(((bx, by, bx + tw, by + th),
                               lambda s=slot, rr=r: (self.choose(s, rr), self.close_takes()), ("tile", r.path)))
         if pages > 1:
@@ -195,11 +200,11 @@ class RecordingsPage:
         i = r.ident
         bits = [Path(r.path).name, f"{int(i.duration // 60)}:{int(i.duration % 60):02d}"]
         if i.kind == "fight" and i.game == "HI3" and not i.finished:
-            bits.append("no results screen: unfinished?")
+            bits.append(_("no results screen: unfinished?"))
         elif i.score_from == "hud":
-            bits.append("score from HUD: check")
+            bits.append(_("score from HUD: check"))
         elif any("check" in n for n in i.notes):
-            bits.append("score: check")
+            bits.append(_("score: check"))
         return "  ·  ".join(bits)
 
     def tile(self, p, rec: Rec | None, box, selected=False, r=14, dim=False):
@@ -221,21 +226,22 @@ class RecordingsPage:
 
     def ribbon_parts(self, card, cols) -> list[str]:
         n = len(self.recs)
-        parts = [f"{n} recording{'s' if n != 1 else ''}"]
+        parts = [ngettext("{n} recording", "{n} recordings", n).format(n=n)]
         if card:
             title = card.title
             for word in ("Honkai Impact 3rd", "Exalted", "Memorial Arena"):
                 title = title.replace(word, "")
             parts.append(title.strip() or Path(card.path).stem)
         else:
-            parts.append("no card yet")
+            parts.append(_("no card yet"))
         if self.pending:
-            parts.append("reading…")
+            parts.append(_("reading…"))
         else:
             ok = sum(1 for c in cols for s in c if s.chosen)
             out = sum(1 for c in cols for s in c if s.takes and not s.chosen)
-            parts.append((f"{ok}/{sum(len(c) for c in cols)} ready" + (f"  ·  {out} left out" if out else ""))
-                         if cols else "nothing found")
+            parts.append((_("{ok}/{total} ready").format(ok=ok, total=sum(len(c) for c in cols))
+                          + (("  ·  " + _("{n} left out").format(n=out)) if out else ""))
+                         if cols else _("nothing found"))
         return parts
 
     def choose(self, slot: Slot, rec: Rec):
@@ -243,10 +249,10 @@ class RecordingsPage:
         the slot is then left out of the project until a take of it is clicked."""
         if rec.path == slot.chosen:
             self.choices[slot.key] = ""
-            self.message = f"{slot.title}: left out (click a take to use it again)"
+            self.message = _("{title}: left out (click a take to use it again)").format(title=slot.title)
         else:
             self.choices[slot.key] = rec.path
-            self.message = f"{slot.title}: using {Path(rec.path).name}"
+            self.message = _("{title}: using {name}").format(title=slot.title, name=Path(rec.path).name)
         self.redraw()
 
     def open_card_folder(self):
@@ -254,16 +260,16 @@ class RecordingsPage:
             os.startfile(self.cfg.card_folder)
 
     def not_ready(self):
-        self.message = "Still reading…" if self.pending else self.summary()
+        self.message = _("Still reading…") if self.pending else self.summary()
         self.redraw()
 
     # ------------------------------------------------------------ result
     def make_project(self):
-        cols, _ = self.slots()
+        cols, _loose = self.slots()
         content = [s.chosen for c in cols for s in c if s.chosen]
         preset = self.preset()
         if preset not in self.book.presets:
-            self.message = "Can't tell which preset this is (no results screen read)."
+            self.message = _("Can't tell which preset this is (no results screen read).")
             return self.redraw()
         pdir = APP_DIR / preset
         last = pdir / f"{preset}.vmproj"
@@ -290,5 +296,5 @@ class RecordingsPage:
         self.project_path = str(out)
         self.cproj_key = ("", 0.0)              # read it again
         self.show_page("clips")
-        self.message = f"Project saved: {out.name}. Check the clips, then Music & Render."
+        self.message = _("Project saved: {name}. Check the clips, then Music & Render.").format(name=out.name)
         self.redraw()

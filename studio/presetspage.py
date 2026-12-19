@@ -13,13 +13,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from studio.i18n import N_, _, ngettext
 from studio.look import DIM, FAINT, GOLD, GOLD_HEX, WHITE
 from videomaker.tgpage import PANEL_TINT
 
-# what each block's texts are called here, in the order they are shown
-LABELS = {("description", "title"): "Video title", ("short", "title"): "Short title",
-          ("description", "subtitle"): "Second line", ("description", "tags"): "Tags"}
-CHAPTERS = (("intro", "Intro"), ("content", "Content"), ("characters", "Characters"), ("outro", "Outro"))
+# what each block's texts are called here, in the order they are shown (English, N_: shown with _())
+LABELS = {("description", "title"): N_("Video title"), ("short", "title"): N_("Short title"),
+          ("description", "subtitle"): N_("Second line"), ("description", "tags"): N_("Tags")}
+CHAPTERS = (("intro", N_("Intro")), ("content", N_("Content")), ("characters", N_("Characters")),
+            ("outro", N_("Outro")))
 TITLE_MAX, TAGS_MAX = 100, 500          # YouTube's limits
 
 
@@ -48,7 +50,8 @@ class PresetsPage:
                     self._pbook = PresetBook(default_rules_path())
                     self.pp_error = ""
                 except Exception as e:
-                    self.pp_error = f"⚠ rules.json can't be read ({e}); the last good presets stay in use."
+                    self.pp_error = _("⚠ rules.json can't be read ({error}); the last good presets stay in use.").format(
+                        error=e)
                 if self.page == "presets":
                     self.redraw_later()
 
@@ -79,9 +82,9 @@ class PresetsPage:
             v = base.get(key, "")
             if isinstance(v, dict):
                 for mode in v:
-                    out.append((blk, key, mode, f"{LABELS[blk, key]} · {'other modes' if mode == '*' else mode}"))
+                    out.append((blk, key, mode, f"{_(LABELS[blk, key])} · {_('other modes') if mode == '*' else mode}"))
             else:
-                out.append((blk, key, None, LABELS[blk, key]))
+                out.append((blk, key, None, _(LABELS[blk, key])))
         return out
 
     @staticmethod
@@ -129,8 +132,8 @@ class PresetsPage:
         if not allp:
             data.pop("preset_texts", None)
         _save_settings()
-        what = LABELS.get((blk, key)) or dict(CHAPTERS).get(key, key)
-        return f"{what}: {'yours, saved' if keep else 'back to the default'}."
+        what = _(LABELS.get((blk, key)) or dict(CHAPTERS).get(key, key))
+        return (_("{text}: yours, saved.") if keep else _("{text}: back to the default.")).format(text=what)
 
     def pp_edited(self, preset) -> int:
         from videomaker.rules import text_overrides
@@ -158,8 +161,8 @@ class PresetsPage:
             data.pop("server", None)
         _save_settings()
         tag = server_tag(code)
-        self.message = (f"Server tag {tag}: it starts titles whose template has {{server_tag}}." if tag
-                        else "No server tag: titles start without one.")
+        self.message = (_("Server tag {tag}: it starts titles whose template has {{server_tag}}.").format(tag=tag)
+                        if tag else _("No server tag: titles start without one."))
         self.redraw_later()
 
     def server_chips(self, p, X, X1, y) -> float:
@@ -167,8 +170,8 @@ class PresetsPage:
         from videomaker.rules import SERVERS
         cur = _settings().get("server") or ""
         x = X
-        for code, name in SERVERS:
-            label = code or name
+        for code, _name in SERVERS:
+            label = code or _("No tag")
             bw = p.tw(label, 9, "semi") + 30
             if x + bw > X1:
                 break
@@ -184,7 +187,7 @@ class PresetsPage:
 
     # ------------------------------------------------------------ preview
     def pp_sample(self, preset) -> tuple[list[str], str]:
-        """(sample card paths, what they are): the preset's "sample_cards" of rules.json (a card of that name in the
+        """(sample card paths, "own" (a card of yours) or "sample"): the preset's "sample_cards" of rules.json (a card of that name in the
         card folder is used when there is one: its .card.json / .txt give ranks, teams…)."""
         cfg = self.presets_book().presets[preset].get("description") or {}
         names = cfg.get("sample_cards") or [preset.title()]
@@ -194,7 +197,7 @@ class PresetsPage:
         for n in names:
             real = next((folder / f"{n}{ext}" for ext in (".png", ".jpg") if (folder / f"{n}{ext}").is_file()), None)
             out.append(str(real or Path("sample") / f"{n}.png"))
-        return out, "your card" if any(not o.startswith("sample") for o in out) else "a sample card name"
+        return out, "own" if any(not o.startswith("sample") for o in out) else "sample"
 
     def pp_preview(self, preset) -> dict:
         """The texts as the videos would get them, with the fields' current texts (typed or saved)."""
@@ -204,7 +207,7 @@ class PresetsPage:
         book = self.presets_book()
         cfg, values = book.description(preset, own=False)
         draft = {"description": {}, "short": {}}
-        for blk, key, mode, _ in self.pp_fields(preset) + [("description", k, None, "") for k, _ in CHAPTERS]:
+        for blk, key, mode, _label in self.pp_fields(preset) + [("description", k, None, "") for k, _n in CHAPTERS]:
             t = self.pp_text(preset, blk, key, mode)
             if mode is None:
                 draft[blk][key] = t
@@ -212,7 +215,7 @@ class PresetsPage:
                 draft[blk].setdefault(key, {})[mode] = t
         cfg = layered(cfg, {k: v for k, v in draft["description"].items() if v})
         scfg = layered(book.short(preset, own=False), draft["short"]) if book.short(preset, own=False) else {}
-        cards, _ = self.pp_sample(preset)
+        cards, _kind = self.pp_sample(preset)
         out = {"titles": [], "shorts": [], "subtitle": "", "tags": [], "values": {}, "parts": []}
         for card in cards:
             parts = D.card_parts(card)
@@ -243,17 +246,19 @@ class PresetsPage:
         from videomaker.pages.common import PRESET_NAMES
         from videomaker.rules import server_tag
         edited = sum(self.pp_edited(n) for n in book.names)
-        self.header(p, ["Presets", f"{len(book.names)} presets", f"{edited} text{'s' * (edited != 1)} yours"
-                        if edited else "all default", f"server tag {server_tag() or 'none'}"])
+        n = len(book.names)
+        self.header(p, [_("Presets"), ngettext("{n} preset", "{n} presets", n).format(n=n),
+                        ngettext("{n} text yours", "{n} texts yours", edited).format(n=edited) if edited
+                        else _("all default"), _("server tag {tag}").format(tag=server_tag() or _("none"))])
         px0, py0, px1, py1 = 120, 160, w - 36, h - 140
         p.glass((px0, py0, px1, py1), 20, tint=PANEL_TINT)
         X, X1, y = px0 + 28, px1 - 28, py0 + 22
         # left: the server tag, the presets, the fields; right: the preview and the placeholders
         RW = max(320, min(560, (X1 - X) * 0.4))
         XL = X1 - RW - 28
-        self.label(p, X, y, "SERVER TAG IN TITLES  ({server_tag})", XL - X)
+        self.label(p, X, y, _("SERVER TAG IN TITLES  ({server_tag})"), XL - X)
         y = self.server_chips(p, X, XL, y + 26) + 22
-        self.label(p, X, y, "PRESET", XL - X)
+        self.label(p, X, y, _("PRESET"), XL - X)
         y += 26
         x = X
         for n in book.names:
@@ -276,26 +281,26 @@ class PresetsPage:
                 break
             self.pp_row(p, preset, blk, key, mode, label, X, XL, y, LW, DW)
             y += 46
-        chapters = [(k, n) for k, n in CHAPTERS if (book.presets[preset].get("description") or {}).get(k)]
+        chapters = [(k, _(n)) for k, n in CHAPTERS if (book.presets[preset].get("description") or {}).get(k)]
         if chapters and y + 56 < py1 - 12:
-            p.text(X, y + 22, self.fit("Timecode lines", 11, "semi", LW - 16), 11, "semi")
+            p.text(X, y + 22, self.fit(_("Timecode lines"), 11, "semi", LW - 16), 11, "semi")
             cw = (XL - (DW + 10) - X - LW - 8 * (len(chapters) - 1)) / len(chapters)
             for i, (k, n) in enumerate(chapters):
                 cx = X + LW + i * (cw + 8)
                 own = self.pp_own(preset, "description", k, None)
-                p.text(cx + 2, y, self.fit(n + ("  ✎ yours" if own else ""), 8, "semi", cw - 4), 8, "semi",
+                p.text(cx + 2, y, self.fit(n + ("  ✎ " + _("yours") if own else ""), 8, "semi", cw - 4), 8, "semi",
                        fill=GOLD_HEX if own else FAINT)
                 self.entry(f"pp:{preset}:description:{k}:None", (cx, y + 16, cx + cw, y + 48),
                            own or self.pp_default(preset, "description", k, None),
                            lambda t, k=k: self.pp_set(preset, "description", k, None, t), live=True)
             y += 58
         if y + 20 < py1 - 12:
-            p.text(X, y + 2, "Empty, or typed back to the default = rules.json's text again. Return or a click "
-                             "elsewhere saves; the preview follows as you type.", 8, fill=FAINT, width=XL - X, lines=2)
+            p.text(X, y + 2, _("Empty, or typed back to the default = rules.json's text again. Return or a click "
+                               "elsewhere saves; the preview follows as you type."), 8, fill=FAINT, width=XL - X, lines=2)
         self.pp_side(p, preset, XL + 28, X1, py0 + 22, py1 - 16)
         self.notices(p, w, h, self.message or getattr(self, "pp_error", "") or
-                     "Your titles, tags and description lines per preset, saved in user_settings.json (yours, not "
-                     "shared): rules.json keeps the defaults.")
+                     _("Your titles, tags and description lines per preset, saved in user_settings.json (yours, not "
+                       "shared): rules.json keeps the defaults."))
 
     def pp_choose(self, n):
         self.commit_entries()
@@ -306,13 +311,13 @@ class PresetsPage:
     def pp_row(self, p, preset, blk, key, mode, label, X, XL, y, LW, DW):
         own = self.pp_own(preset, blk, key, mode)
         p.text(X, y + 3, self.fit(label, 11, "semi", LW - 16), 11, "semi")
-        p.text(X, y + 23, self.fit("✎ yours" if own else "default", 8, "semi" if own else "", LW - 16), 8,
+        p.text(X, y + 23, self.fit("✎ " + _("yours") if own else _("default"), 8, "semi" if own else "", LW - 16), 8,
                "semi" if own else "", fill=GOLD_HEX if own else FAINT)
         box = (X + LW, y, XL - (DW + 10), y + 36)
         self.entry(f"pp:{preset}:{blk}:{key}:{mode}", box, own or self.pp_default(preset, blk, key, mode),
                    lambda t: self.pp_set(preset, blk, key, mode, t), live=True)
         if own:
-            self.pill_button(p, (XL - DW, y + 2, XL, y + 34), "Default",
+            self.pill_button(p, (XL - DW, y + 2, XL, y + 34), _("Default"),
                              lambda: self.pp_reset(preset, blk, key, mode), f"ppd:{blk}:{key}:{mode}", size=9)
 
     def pp_reset(self, preset, blk, key, mode):
@@ -329,12 +334,14 @@ class PresetsPage:
         try:
             pv = self.pp_preview(preset)
         except Exception as e:
-            p.text(X, y, f"⚠ No preview: {e}", 9, fill=GOLD_HEX, width=X1 - X, lines=3)
+            p.text(X, y, _("⚠ No preview: {error}").format(error=e), 9, fill=GOLD_HEX, width=X1 - X, lines=3)
             return
         W = X1 - X
-        _, what = self.pp_sample(preset)
-        self.label(p, X, y, "PREVIEW", W)
-        p.text(X, y + 22, self.fit(f"With {what} and this week's values", 8, "", W), 8, fill=FAINT)
+        _cards, what = self.pp_sample(preset)
+        self.label(p, X, y, _("PREVIEW"), W)
+        with_ = _("With your card and this week's values") if what == "own" else \
+            _("With a sample card name and this week's values")
+        p.text(X, y + 22, self.fit(with_, 8, "", W), 8, fill=FAINT)
         y += 44
 
         def block(head, lines, size=10, room=3, fill=WHITE, count=None):
@@ -354,31 +361,32 @@ class PresetsPage:
                 y += len(got) * p.line_h(size, "semi") + 4
             y += 10
         longest = max((len(t) for t in pv["titles"]), default=0)
-        block("Video title" + (" (one per card mode)" if len(pv["titles"]) > 1 else ""), pv["titles"],
+        block(_("Video title (one per card mode)") if len(pv["titles"]) > 1 else _("Video title"), pv["titles"],
               count=(f"{longest}/{TITLE_MAX}", longest > TITLE_MAX))
         if pv["shorts"]:
-            block("Short title", pv["shorts"], 9)
+            block(_("Short title"), pv["shorts"], 9)
         if pv["subtitle"]:
-            block("Second line", [pv["subtitle"]], 9)
+            block(_("Second line"), [pv["subtitle"]], 9)
         from videomaker.description import yt_len
         n = yt_len(pv["tags"])
-        block("Tags (the video's characters and bosses are added when it is made)", [", ".join(pv["tags"])], 8,
+        block(_("Tags (the video's characters and bosses are added when it is made)"), [", ".join(pv["tags"])], 8,
               room=4, fill=DIM, count=(f"{n}/{TAGS_MAX}", n > TAGS_MAX))
         if y + 40 > bottom:
             return
-        self.label(p, X, y, "PLACEHOLDERS", W)
+        self.label(p, X, y, _("PLACEHOLDERS"), W)
         y += 24
         parts = "  ".join(f"{{{i}}} {v}" for i, v in enumerate(pv["parts"], 1))
         vals = "  ".join(f"{{{k}}} {v}" for k, v in sorted(pv["values"].items()) if str(v).strip())
         empty = " ".join(f"{{{k}}}" for k, v in sorted(pv["values"].items()) if not str(v).strip())
-        for text, size, fill in ((f"Card name parts: {parts}", 8, WHITE),
-                                 ("{2:cap} {2:upper} {2:lower} {2:title}: the same part in other letters", 8, DIM),
-                                 (f"Values: {vals}", 8, WHITE),
-                                 (f"Empty here: {empty}" if empty else "", 8, FAINT),
-                                 ("Short titles also: {boss} {score} {rank} {short} {cycles} {n} {pair}"
+        for text, size, fill in ((_("Card name parts:") + f" {parts}", 8, WHITE),
+                                 (_("{examples}: the same part in other letters").format(examples="{2:cap} {2:upper} {2:lower} {2:title}"), 8,
+                                  DIM),
+                                 (_("Values:") + f" {vals}", 8, WHITE),
+                                 (_("Empty here:") + f" {empty}" if empty else "", 8, FAINT),
+                                 (_("Short titles also:") + " {boss} {score} {rank} {short} {cycles} {n} {pair}"
                                   if pv["shorts"] else "", 8, DIM),
-                                 ("A part whose placeholder is empty is left out (no double space, no empty | part).",
-                                  8, FAINT)):
+                                 (_("A part whose placeholder is empty is left out (no double space, no empty | "
+                                    "part)."), 8, FAINT)):
             if not text:
                 continue
             room = int((bottom - y) // p.line_h(size))

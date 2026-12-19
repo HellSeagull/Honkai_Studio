@@ -50,6 +50,11 @@ def main():
         for f, pat in bad:
             print(f"REFUSED: tracked file {f} matches never-ship pattern {pat}")
         sys.exit(1)
+    # interface translations ship with the app: a lang/*.json left untracked would be missing from the zip
+    loose = [p.relative_to(ROOT).as_posix() for p in sorted((ROOT / "lang").glob("*.json"))
+             if p.relative_to(ROOT).as_posix() not in files]
+    if loose:
+        print("Note: not tracked, so not in the zip (git add them): " + ", ".join(loose))
     dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     if dirty:
         print("Note: uncommitted changes exist; the zip uses the working-tree copy of tracked files.")

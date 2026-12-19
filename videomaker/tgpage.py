@@ -23,6 +23,7 @@ from tkinter import filedialog
 from PIL import Image, ImageDraw, ImageTk
 
 from studio.canvaspage import ScrollDrag, Slider, hue_track
+from studio.i18n import _, N_, ngettext
 
 from . import cardstep as cs
 from . import gamedata as gd
@@ -37,10 +38,22 @@ HUE_W = 220                 # a hue slider (bar, value, preview)
 RED = "#ff8a9a"
 PANEL_TINT = (18, 14, 48, 125)          # the page's panel: darker than the launcher's, for small text
 GREEN = "#7fe3b4"
-SIZE_LABELS = {"Template size": "Template", "1080p (1920×1080)": "1080p", "1440p (2560×1440)": "1440p",
+_OFFERS = (N_("new"), N_("suggested"), N_("Left"), N_("Middle"), N_("Right"))          # gamedata.offer() words, translated where shown
+SIZE_LABELS = {"Template size": N_("Template"), "1080p (1920×1080)": "1080p", "1440p (2560×1440)": "1440p",
                "4K (3840×2160)": "4K", "8K (7680×4320)": "8K"}
 
 _hue_cache: dict = {}
+
+
+def tr_lines(text) -> str:
+    """An engine message (maybe several lines) in the interface language."""
+    text = str(text)
+    whole = cs.tr_engine(text)
+    return whole if whole != text else "\n".join(cs.tr_engine(ln) for ln in text.split("\n"))
+
+
+class _T(str):
+    """A section title written in this file (translated where drawn); titles from templates stay as they are."""
 
 
 def hue_picture(path: str, degrees: int, h: int) -> Image.Image | None:
@@ -156,7 +169,8 @@ class TemplatePage(SlotForm):
     def tg_layers_read(self, stem: str, res: dict):
         self.tg_reading = ""
         if not res.get("ok"):
-            self.tg_failed[stem] = "Could not read the layers: " + (res.get("error") or "?").strip().splitlines()[-1]
+            self.tg_failed[stem] = _("Could not read the layers: {error}").format(
+                error=tr_lines((res.get("error") or "?").strip()).splitlines()[-1])
         else:
             old = self.tg_drafts.pop(stem, None)
             if old is not None:
@@ -165,7 +179,7 @@ class TemplatePage(SlotForm):
                 except Exception as e:
                     self.tg_failed[stem] = f"{stem}: {e}"
             self.tg_layers_done(stem)
-            self.message = f"{cs.generator().profiles.profile_for(stem)['title']}: layers read."
+            self.message = _("{title}: layers read.").format(title=cs.generator().profiles.profile_for(stem)['title'])
         self.redraw()
 
     def tg_layers_done(self, stem: str):
@@ -193,7 +207,7 @@ class TemplatePage(SlotForm):
             try:
                 res = cs.check(d)
             except Exception as e:
-                res = ([f"Can't check: {e}"], [], [])
+                res = ([_("Can't check: {error}").format(error=e)], [], [])
             res = (self.sf_missing(d) + list(res[0]), res[1], res[2])
             self._tg_check = (key, res)
         return self._tg_check[1]
@@ -201,20 +215,20 @@ class TemplatePage(SlotForm):
     def tg_notice(self, d: cs.Draft | None) -> str:
         stem = self.tg_stem
         if self.tg_reading:
-            return f"Reading the layers of {self.tg_reading} in GIMP… (once per template, about 20 s)"
+            return _("Reading the layers of {name} in GIMP… (once per template, about 20 s)").format(name=self.tg_reading)
         if stem in self.tg_failed:
             return "⚠ " + self.tg_failed[stem]
         if self.message:
             return self.message
         if d is None:
-            return "No template for this run." if not stem else ""
-        errs, _, warns = self.tg_check(d)
+            return _("No template for this run.") if not stem else ""
+        errs, _x, warns = self.tg_check(d)
         if errs or warns:
-            return "⚠ " + "   ⚠ ".join((errs + warns)[:3])
+            return "⚠ " + "   ⚠ ".join(tr_lines(m) for m in (errs + warns)[:3])
         if d.filled:
-            return "Filled from the recordings:  " + "   ·   ".join(
+            return _("Filled from the recordings:") + "  " + "   ·   ".join(
                 f"{what}: {now}" for what, before, now in d.filled[:5])
-        return f"✔ Everything is in place. Generate makes {cs.output_path(d).name}."
+        return _("✔ Everything is in place. Generate makes {name}.").format(name=cs.output_path(d).name)
 
     # ------------------------------------------------------------ generate, view
     def tg_generate(self):
@@ -223,17 +237,17 @@ class TemplatePage(SlotForm):
             return
         self.tg_commit()
         self.cv.focus_set()
-        errs, _, warns = self.tg_check(d)
+        errs, _x, warns = self.tg_check(d)
         eng = cs.generator().eng
         if errs or any(eng.DUP_WARNING in w for w in warns):
-            self.message = "⚠ Fix the problems first: " + "  ⚠ ".join((errs + warns)[:2])
+            self.message = _("⚠ Fix the problems first:") + " " + "  ⚠ ".join(tr_lines(m) for m in (errs + warns)[:2])
             return self.redraw()
         self.tg_rendering = d
-        self.message = "Generating…" if cs.is_json(d.stem) else "Generating in GIMP…"
+        self.message = _("Generating…") if cs.is_json(d.stem) else _("Generating in GIMP…")
         self.redraw()
 
         def progress(m):
-            self.calls.put(lambda: (setattr(self, "message", m), self.redraw_later()))
+            self.calls.put(lambda: (setattr(self, "message", tr_lines(m)), self.redraw_later()))
 
         def work():
             try:
@@ -248,13 +262,14 @@ class TemplatePage(SlotForm):
         if res.get("ok"):
             d.made = res.get("output", "")
             extra = [Path(x).name for x in (res.get("jpg"), res.get("txt")) if x]
-            self.message = f"Made {Path(d.made).name}" + (f"  +  {', '.join(extra)}" if extra else "") + "."
+            self.message = (_("Made {name}  +  {extra}.").format(name=Path(d.made).name, extra=", ".join(extra)) if extra
+                            else _("Made {name}.").format(name=Path(d.made).name))
             if res.get("warning"):
-                self.message = "⚠ " + res["warning"].splitlines()[0]
+                self.message = "⚠ " + tr_lines(res["warning"]).splitlines()[0]
             self.tg_rendered(d, res)
             self.tg_view(d.made)
         else:
-            self.message = ("⚠ " if cs.is_json(d.stem) else "⚠ GIMP: ") + (res.get("error") or "unknown error").strip().splitlines()[-1][:300]
+            self.message = ("⚠ " if cs.is_json(d.stem) else "⚠ GIMP: ") + tr_lines((res.get("error") or _("unknown error")).strip()).splitlines()[-1][:300]
         self.redraw()
 
     def tg_view(self, path: str):
@@ -347,7 +362,7 @@ class TemplatePage(SlotForm):
             f = self.focus_get()
         except (tk.TclError, KeyError):
             return
-        for k, (e, _) in list(self.tg_entries.items()):
+        for k, (e, _fn) in list(self.tg_entries.items()):
             if e is f:
                 self.tg_commit_one(k)
 
@@ -393,7 +408,7 @@ class TemplatePage(SlotForm):
         p.outline(box, 8, (255, 255, 255, 70 if hot else 34), 1)
         x0, y0, x1, y1 = box
         none = value in ("", cs.generator().eng.NONE)
-        p.text(x0 + 10, (y0 + y1) / 2, self.fit(value or "(none)", 10, "", x1 - x0 - 34), 10,
+        p.text(x0 + 10, (y0 + y1) / 2, self.fit(value or _("(none)"), 10, "", x1 - x0 - 34), 10,
                fill=FAINT if none or not enabled else WHITE, anchor="w")
         p.icon(x1 - 14, (y0 + y1) / 2, "down", 8, DIM if enabled else FAINT)
         if enabled:
@@ -480,7 +495,7 @@ class TemplatePage(SlotForm):
             return
         cy = y + h / 2
         if not enabled:
-            p.text(x, cy, "no colour to shift", 9, fill=FAINT, anchor="w")
+            p.text(x, cy, _("no colour to shift"), 9, fill=FAINT, anchor="w")
             return
         tx0, tx1 = x + 2, x + w - 84                 # the bar, then the value, then the preview
         vx, px = x + w - 44, x + w - 36
@@ -595,7 +610,7 @@ class TemplatePage(SlotForm):
         rows = (len(items) + cols - 1) // cols
         pk["scroll"] = max(0, min(pk["scroll"], rows - rows_vis))
         if not items:
-            p.text((x0 + x1) / 2, (gy0 + y1) / 2, "Nothing matches.", 11, fill=DIM, anchor="center")
+            p.text((x0 + x1) / 2, (gy0 + y1) / 2, _("Nothing matches."), 11, fill=DIM, anchor="center")
         free_new = pk["free"] and pk["q"].strip() and pk["q"].strip() not in pk["options"]
         for idx in range(pk["scroll"] * cols, min(len(items), (pk["scroll"] + rows_vis) * cols)):
             v = items[idx]
@@ -607,13 +622,13 @@ class TemplatePage(SlotForm):
             self._rr(p, (tx, ty, tx + tw, ty + th), 10, (255, 255, 255, 50 if hot else 18), clip=False)
             if cur or hot:
                 p.outline((tx, ty, tx + tw, ty + th), 10, GOLD + ((255,) if cur else (160,)), 2 if cur else 1)
-            label = f"Use “{v}”" if free_new and idx == 0 else v
+            label = _("Use “{value}”").format(value=v) if free_new and idx == 0 else v
             p.text(tx + 12, ty + th / 2, self.fit(label, 9, "semi" if cur else "", tw - 20), 9,
                    "semi" if cur else "", fill=GOLD_HEX if cur else WHITE, anchor="w")
             self.hits.append(((tx, ty, tx + tw, ty + th), lambda v=v: self.tg_choose(v), hk))
         if rows > rows_vis:
-            p.text(x1 - 26, y1 - 16, f"rows {pk['scroll'] + 1}-{min(rows, pk['scroll'] + rows_vis)} of {rows}  ·  "
-                   "scroll for more", 8, fill=FAINT, anchor="e")
+            p.text(x1 - 26, y1 - 16, _("rows {first}-{last} of {total}  ·  scroll for more").format(
+                first=pk['scroll'] + 1, last=min(rows, pk['scroll'] + rows_vis), total=rows), 8, fill=FAINT, anchor="e")
 
     # ------------------------------------------------------------ the panel
     def tg_panel(self, p, box, tabs_label=None):
@@ -626,7 +641,7 @@ class TemplatePage(SlotForm):
         try:
             g = cs.generator()
         except Exception as e:
-            p.text((x0 + x1) / 2, (y0 + y1) / 2, f"Template Generator not found: {e}", 12, fill=DIM, anchor="center")
+            p.text((x0 + x1) / 2, (y0 + y1) / 2, _("Template Generator not found: {error}").format(error=e), 12, fill=DIM, anchor="center")
             return
         # tabs: wrap onto more rows when they don't fit (the first row leaves room for "View picture")
         last = cs.last_output(d) if d is not None else None
@@ -650,19 +665,19 @@ class TemplatePage(SlotForm):
             p.text(tx + 8, ty + 16, tabs_label, 9, fill=FAINT, anchor="w")
         if last:                                # view the picture of this template, right of the first row
             b = (x1 - 20 - 148, y0 + 16, x1 - 20, y0 + 48)
-            self._small_pill(p, b, "View picture", lambda: self.tg_view(cs.last_output(d)), "tg-view", "watch")
+            self._small_pill(p, b, _("View picture"), lambda: self.tg_view(cs.last_output(d)), "tg-view", "watch")
         ex = ty - (y0 + 16)                     # height the extra tab rows take
         fb = (x0 + 18, y0 + 62 + ex, x1 - 14, y1 - 12)
         self._tg_form_box = fb
         if self.tg_pick is not None:
             return self._picker(p, (x0 + 10, y0 + 58 + ex, x1 - 10, y1 - 8))
         if d is None:
-            msg = (f"Reading the layers of {stem} in GIMP…" if self.tg_reading == stem
-                   else self.tg_failed.get(stem) or ("No template here." if not stem else "…"))
+            msg = (_("Reading the layers of {name} in GIMP…").format(name=stem) if self.tg_reading == stem
+                   else self.tg_failed.get(stem) or (_("No template here.") if not stem else "…"))
             p.text((x0 + x1) / 2, (y0 + y1) / 2, msg, 12, "semi", fill=DIM, anchor="center", width=x1 - x0 - 80)
             if stem in self.tg_failed and cs.gimp_found():      # without GIMP, reading again can't help
                 b = ((x0 + x1) / 2 - 80, (y0 + y1) / 2 + 30, (x0 + x1) / 2 + 80, (y0 + y1) / 2 + 60)
-                self._small_pill(p, b, "Read the layers again", lambda: self.tg_read_layers(stem), "tg-reread")
+                self._small_pill(p, b, _("Read the layers again"), lambda: self.tg_read_layers(stem), "tg-reread")
             return
         spec = self.sf_active(d)
         if spec and self.sf_pick is not None and self.sf_pick["stem"] == d.stem:
@@ -690,7 +705,7 @@ class TemplatePage(SlotForm):
         if side:
             # rows: sections side by side while they fit; one-line text sections ("one_field") may be narrow
             one = set(spec.get("one_field", []))
-            fids = {sec["title"]: [f for f, _ in sec["rows"]] for sec in (d.model.sections if d.model else [])}
+            fids = {sec["title"]: [f for f, _lab in sec["rows"]] for sec in (d.model.sections if d.model else [])}
             min_w = lambda s: 280 if fids.get(s[0]) and all(f in one for f in fids[s[0]]) else 470
             rows, row = [], []
             for s in secs:
@@ -749,7 +764,7 @@ class TemplatePage(SlotForm):
         if hgt is not None:
             self._rr(p, (x, y, x + w, y + hgt), 14, (255, 255, 255, 13))
         hy = y + pad - 4
-        self._t(p, x + pad, hy, title, 11, "semi")
+        self._t(p, x + pad, hy, _(title) if isinstance(title, _T) else title, 11, "semi")
         if self._vis(hy + 25, hy + 28):
             p.rect((x + pad + 1, hy + 25, x + pad + 19, hy + 28), YELLOW + (255,))
         end = fn(p, x + pad, hy + 38, w - 2 * pad)
@@ -768,12 +783,12 @@ class TemplatePage(SlotForm):
         free = self._free_values(d)
         if free:
             # {version} / {week} / {king}… of the description: always open, at the top (easy to find each week)
-            names = [k.capitalize() for k, _ in free]
+            names = [k.capitalize() for k, _v in free]
             title = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " & " + names[-1]
             secs.insert(0, (title, False, lambda p, x, y, w: self._sec_values(p, x, y, w, d)))
         if d.profile.get("description"):
-            secs.append(("YouTube description", True, lambda p, x, y, w: self._sec_description(p, x, y, w, d)))
-        secs.append(("Output", False, lambda p, x, y, w: self._sec_output(p, x, y, w, d)))
+            secs.append((_T(N_("YouTube description")), True, lambda p, x, y, w: self._sec_description(p, x, y, w, d)))
+        secs.append((_T(N_("Output")), False, lambda p, x, y, w: self._sec_output(p, x, y, w, d)))
         return secs
 
     def _label(self, p, x, y, text, w=LW):
@@ -870,7 +885,7 @@ class TemplatePage(SlotForm):
             v = cfg.setdefault(fid, {}).setdefault(slot, {"text": "", "size": "Auto"})
             self.tg_entry(key, (x, y, x + w, y + ROW), v.get("text", ""),
                           lambda t: (v.__setitem__("text", t), changed()))
-            sizes = [("Auto", "Auto" if narrow else "Auto size")] + [(str(s), str(s)) for s in f["sizes"]]
+            sizes = [("Auto", _("Auto") if narrow else _("Auto size"))] + [(str(s), str(s)) for s in f["sizes"]]
             return self._pills(p, x, y + ROW + 6, w, sizes, str(v.get("size", "Auto")),
                                lambda s: (v.__setitem__("size", s), changed()), key + "|size", h=22, size=8, first=1.8 if narrow else 1.0)
         if kind == "toggles":
@@ -960,7 +975,7 @@ class TemplatePage(SlotForm):
         def changed():
             self.tg_changed(d)
         if len(names) > 12:
-            y = self._filter_bar(p, x, y, w, d, fid, "Untick all", lambda: (cur.clear(), changed()))
+            y = self._filter_bar(p, x, y, w, d, fid, _("Untick all"), lambda: (cur.clear(), changed()))
         q = self.tg_filter.get((d.stem, fid), "").strip().lower()
         shown = [n for n in names if not q or q in n.lower() or n in cur]
         cols = 3 if w > 400 else 2
@@ -978,7 +993,7 @@ class TemplatePage(SlotForm):
             self._check(p, b, n, n in cur, lambda n=n: toggle(n), f"{d.stem}|{fid}|t|{n}")
         rows = (len(shown) + cols - 1) // cols
         if not shown:
-            self._t(p, x, y + 4, "Nothing matches.", 9, fill=FAINT)
+            self._t(p, x, y + 4, _("Nothing matches."), 9, fill=FAINT)
             rows = 1
         return y + rows * 28
 
@@ -991,7 +1006,7 @@ class TemplatePage(SlotForm):
         def changed():
             self.tg_changed(d)
         if len(names) > 8:
-            y = self._filter_bar(p, x, y, w, d, fid, "Hide all",
+            y = self._filter_bar(p, x, y, w, d, fid, _("Hide all"),
                                  lambda: (cur.update({n: NONE for n in names}), changed()))
         q = self.tg_filter.get((d.stem, fid), "").strip().lower()
         shown = [n for n in names if not q or q in n.lower() or cur.get(n, NONE) != NONE]
@@ -1014,7 +1029,7 @@ class TemplatePage(SlotForm):
                         size=8)
         rows = (len(shown) + cols - 1) // cols
         if not shown:
-            self._t(p, x, y + 4, "Nothing matches.", 9, fill=FAINT)
+            self._t(p, x, y + 4, _("Nothing matches."), 9, fill=FAINT)
             rows = 1
         return y + rows * 30
 
@@ -1026,7 +1041,7 @@ class TemplatePage(SlotForm):
         sdir = eng.samples_dir(eng.template_path(d.stem))
         for key, ns in groups:
             if not ns:
-                self._t(p, x, y + 4, f"‘{key}’ is not in the template: save the .xcf with it, then Re-read layers.",
+                self._t(p, x, y + 4, _("‘{name}’ is not in the template: save the .xcf with it, then Re-read layers.").format(name=key),
                         9, fill=FAINT, width=w)
                 y += 28
                 continue
@@ -1060,7 +1075,7 @@ class TemplatePage(SlotForm):
         f = d.profile.get("fields", {}).get("hue")
         if f:
             groups = [(eng.thumb_key(e), [n for n in e if n in cat.by_name]) for e in eng.hue_entries(f)]
-            secs.append(("Colours (Hue)", False,
+            secs.append((_T(N_("Colours (Hue)")), False,
                          lambda p, x, y, w: self._hue_layers(p, x, y, w, d, cfg.setdefault("hue", {}), groups)))
 
         def choice(p, x, y, w, title, opts, cur, apply, key, free=False):
@@ -1070,20 +1085,20 @@ class TemplatePage(SlotForm):
 
         def boss(p, x, y, w):
             b = cfg["boss"]
-            self._label(p, x, y, "Image")
-            y = choice(p, x + LW, y, w - LW, "Boss", cat.names("boss"), b["image"],
+            self._label(p, x, y, _("Image"))
+            y = choice(p, x + LW, y, w - LW, _("Boss"), cat.names("boss"), b["image"],
                        lambda v: b.__setitem__("image", v), "ab|boss") + 8
-            self._label(p, x, y, "Name")
+            self._label(p, x, y, _("Name"))
             self.tg_entry(f"{d.stem}|boss.name", (x + LW, y, x + w, y + ROW), b.get("name", ""),
                           lambda t: (b.__setitem__("name", t), changed()))
-            sizes = [("Auto", "Auto size")] + [(str(s), str(s)) for s in eng.LAYOUT["boss_name_fit"]["sizes"]]
+            sizes = [("Auto", _("Auto size"))] + [(str(s), str(s)) for s in eng.LAYOUT["boss_name_fit"]["sizes"]]
             y = self._pills(p, x + LW, y + ROW + 6, w - LW, sizes, str(b.get("name_size", "Auto")),
                             lambda s: (b.__setitem__("name_size", s), changed()), "ab|size", h=22, size=8) + 8
-            self._label(p, x, y, "Type")
+            self._label(p, x, y, _("Type"))
             y = self._pills(p, x + LW, y + 1, w - LW, [(t, t) for t in cat.types()], b.get("type", ""),
                             lambda t: (b.__setitem__("type", t), changed()), "ab|btype") + 8
             lines = (b.get("info", "") + "\n").split("\n")
-            for i, lab in enumerate(("Info line 1", "Info line 2")):
+            for i, lab in enumerate((_("Info line 1"), _("Info line 2"))):
                 self._label(p, x, y, lab)
 
                 def set_line(t, i=i):
@@ -1095,7 +1110,7 @@ class TemplatePage(SlotForm):
                 self.tg_entry(f"{d.stem}|boss.info{i}", (x + LW, y, x + w, y + ROW),
                               lines[0] if i == 0 else "\n".join(lines[1:]).strip("\n"), set_line)
                 y += ROW + 8
-            self._label(p, x, y, "States")
+            self._label(p, x, y, _("States"))
             sw = (w - LW) / 3
             states = b.setdefault("states", [])
             for i, s in enumerate(eng.STATES):
@@ -1113,26 +1128,26 @@ class TemplatePage(SlotForm):
 
         def astral(p, x, y, w):
             a = cfg["astral"]
-            self._label(p, x, y, "Astral Op")
-            y = choice(p, x + LW, y, w - LW, "Astral Op", cat.names("astral"), a["image"],
+            self._label(p, x, y, _("Astral Op"))
+            y = choice(p, x + LW, y, w - LW, _("Astral Op"), cat.names("astral"), a["image"],
                        lambda v: a.__setitem__("image", v), "ab|astral") + 8
-            self._label(p, x, y, "Name text")
+            self._label(p, x, y, _("Name text"))
             self.tg_entry(f"{d.stem}|astral.name", (x + LW, y, x + w, y + ROW), a.get("name", ""),
                           lambda t: (a.__setitem__("name", t), changed()))
             y += ROW + 8
-            self._label(p, x, y, "Rank")
+            self._label(p, x, y, _("Rank"))
             ranks = cat.names("astral_rank")
             if len(ranks) <= 6:
                 y = self._pills(p, x + LW, y + 1, w - LW, [(r, r) for r in ranks], a.get("rank", ""),
                                 lambda r: (a.__setitem__("rank", r), changed()), "ab|arank") + 8
             else:
-                y = choice(p, x + LW, y, w - LW, "Astral Op rank", ranks, a.get("rank", ""),
+                y = choice(p, x + LW, y, w - LW, _("Astral Op rank"), ranks, a.get("rank", ""),
                            lambda v: a.__setitem__("rank", v), "ab|arank") + 8
-            self._label(p, x, y, "Score")
+            self._label(p, x, y, _("Score"))
             self.tg_entry(f"{d.stem}|score", (x + LW, y, x + w, y + ROW), cfg.get("score", ""),
                           lambda t: (cfg.__setitem__("score", t), changed()))
             y += ROW + 8
-            self._label(p, x, y, "Weapon tiles")
+            self._label(p, x, y, _("Weapon tiles"))
             return self._pills(p, x + LW, y + 1, w - LW, [(t, t) for t in eng.WEAPON_TILES],
                                cfg.get("weapon_tiles", "6*"),
                                lambda t: (cfg.__setitem__("weapon_tiles", t), changed()), "ab|tiles")
@@ -1141,12 +1156,13 @@ class TemplatePage(SlotForm):
             gap, lw = 8, 92
             cw = (w - lw - gap * 2) / 3
             for i, s in enumerate(eng.SLOTS):
-                self._t(p, x + lw + i * (cw + gap) + cw / 2, y, f"{eng.SLOT_LABELS[s]} ({s})", 9, "semi",
+                self._t(p, x + lw + i * (cw + gap) + cw / 2, y, f"{_(eng.SLOT_LABELS[s])} ({s})", 9, "semi",
                         fill=GOLD_HEX, anchor="n")
             y += 26
-            rows = [("valk", "Valkyrie"), ("weapon", "Weapon"), ("stigmata", "Stigmata"), ("type", "Type"),
-                    ("rank", "Rank"), ("atk", "ATK"), ("sync", "Weapon sync")]
+            rows = [("valk", N_("Valkyrie")), ("weapon", N_("Weapon")), ("stigmata", N_("Stigmata")), ("type", N_("Type")),
+                    ("rank", N_("Rank")), ("atk", "ATK"), ("sync", N_("Weapon sync"))]
             for key, label in rows:
+                label = _(label)
                 self._label(p, x, y, label, lw)
                 for i, s in enumerate(eng.SLOTS):
                     sl = cfg["slots"][s]
@@ -1163,10 +1179,10 @@ class TemplatePage(SlotForm):
                                     sl[kk] = eng.match_code(cat, kk, code)
                         choice(p, cx, y, cw, label, opts, sl.get(key, NONE), apply, k)
                     elif key == "type":
-                        choice(p, cx, y, cw, "Type", cat.types(), sl.get("type", ""),
+                        choice(p, cx, y, cw, _("Type"), cat.types(), sl.get("type", ""),
                                lambda v, sl=sl: sl.__setitem__("type", v), k)
                     elif key == "rank":
-                        choice(p, cx, y, cw, "Rank", RANKS, sl.get("rank", ""),
+                        choice(p, cx, y, cw, _("Rank"), RANKS, sl.get("rank", ""),
                                lambda v, sl=sl: sl.__setitem__("rank", v), k, free=True)
                     elif key == "atk":
                         self.tg_entry(f"{d.stem}|{s}|atk", (cx, y, cx + cw, y + ROW), sl.get("atk", ""),
@@ -1175,11 +1191,11 @@ class TemplatePage(SlotForm):
                         self._pills(p, cx, y + 1, cw, [(v, v) for v in eng.SYNC_LEVELS], sl.get("sync", "I"),
                                     lambda v, sl=sl: (sl.__setitem__("sync", v), changed()), k)
                 y += ROW + 8
-            self._t(p, x, y, "Choosing a valkyrie selects its matching weapon and stigmata.", 8, fill=FAINT)
+            self._t(p, x, y, _("Choosing a valkyrie selects its matching weapon and stigmata."), 8, fill=FAINT)
             return y + 20
 
-        secs += [("Boss", False, boss), ("Astral Op / Score", False, astral),
-                 ("Team  (one column per position)", False, team)]
+        secs += [(_T(N_("Boss")), False, boss), (_T(N_("Astral Op / Score")), False, astral),
+                 (_T(N_("Team  (one column per position)")), False, team)]
         return secs
 
     # ------------------------------------------------------------ YouTube description, output
@@ -1194,7 +1210,7 @@ class TemplatePage(SlotForm):
             try:
                 text = yd.build(d.stem, d.profile, d.cfg, str(cs.output_path(d)))
             except Exception as e:
-                text = f"Could not build the description: {e}"
+                text = _("Could not build the description: {error}").format(error=e)
             self._tg_desc = (key, text or "")
         return self._tg_desc[1]
 
@@ -1220,7 +1236,7 @@ class TemplatePage(SlotForm):
             ew = {"king": 170, "cycle": 90}.get(k, 64)
             lw = 14 + p.tw(k.capitalize(), 10)
             say = gd.offer(v, sug.get(k))                   # "new" / "suggested" / "" (gamedata.json patch dates)
-            chip = f"{say} {sug.get(k)}  ·  Use" if say else ""
+            chip = _("{say} {value}  ·  Use").format(say=_(say), value=sug.get(k)) if say else ""
             cw = p.tw(chip, 8, "semi") + 20 if chip else 0
             if fx + lw + ew + (cw + 6 if cw else 0) > x + w:
                 fx, y = x, y + ROW + 8
@@ -1263,9 +1279,9 @@ class TemplatePage(SlotForm):
                 old = ""
             if old and old != self._desc_text(d).strip():
                 y += 10
-                self._small_pill(p, (x, y, x + 210, y + 28), "Update the card's text",
-                                 lambda: self.tg_rewrite_txt(d, "Card text"), "tg-vals-txt")
-                self._t(p, x + 222, y + 14, self.fit(f"{card.name}: older than these values", 9, "", w - 222), 9,
+                self._small_pill(p, (x, y, x + 210, y + 28), _("Update the card's text"),
+                                 lambda: self.tg_rewrite_txt(d, _("Card text")), "tg-vals-txt")
+                self._t(p, x + 222, y + 14, self.fit(_("{name}: older than these values").format(name=card.name), 9, "", w - 222), 9,
                         fill=FAINT, anchor="w")
                 y += 28
         return y
@@ -1288,31 +1304,30 @@ class TemplatePage(SlotForm):
             out = self.tg_card_file(d) or cs.output_path(d)
             txt = out.with_suffix(".txt")
             if not (out.exists() and txt.exists()):
-                self.message = f"{what} saved: it goes in the card's description when you generate it."
+                self.message = _("{what} saved: it goes in the card's description when you generate it.").format(what=what)
                 return self.redraw()
             cs.generator().yd.write(d.stem, d.profile, cs.described_cfg(d), str(out))
-            self.message = (f"{what} saved, {txt.name} updated. Rewrite the video's description on the "
-                            "Done page (or Render › Write description).")
+            self.message = _("{what} saved, {name} updated. Rewrite the video's description on the Done page (or Render › Write description).").format(what=what, name=txt.name)
         except Exception as e:
-            self.message = f"⚠ {what} saved, but the card's .txt was not updated: {e}"
+            self.message = _("⚠ {what} saved, but the card's .txt was not updated: {error}").format(what=what, error=e)
         self.redraw()
 
     def _sec_description(self, p, x, y, w, d):
         yd = cs.generator().yd
         # label and #tags of what is chosen (descriptions.json)
         try:
-            items, _ = yd.chosen(d.profile, d.cfg)
+            items, _x = yd.chosen(d.profile, d.cfg)
             data = yd.load()
         except Exception:
             items, data = [], {}
         game = d.profile["description"].get("game", "")
         names = bool(d.profile["description"].get("fights"))
         if items:
-            heads = [("Name", 0.26), ("Label", 0.24)] + ([("Character name", 0.2)] if names else []) + [("Tags", 0)]
-            col_w = [w * f for _, f in heads]
+            heads = [(_("Name"), 0.26), (_("Label"), 0.24)] + ([(_("Character name"), 0.2)] if names else []) + [(_("Tags"), 0)]
+            col_w = [w * f for _h, f in heads]
             col_w[-1] = w - sum(col_w[:-1])
             cx = x
-            for (hd, _), cwid in zip(heads, col_w):
+            for (hd, _f), cwid in zip(heads, col_w):
                 self._t(p, cx, y, hd, 9, "semi", fill=GOLD_HEX)
                 cx += cwid
             y += 22
@@ -1337,7 +1352,7 @@ class TemplatePage(SlotForm):
                                   lambda t, field=field, save=save: save(field, t))
                     cx += cwid
                 y += ROW + 6
-            self._t(p, x, y, "Blank tags: #label. Saved in descriptions.json, used by every description.", 8,
+            self._t(p, x, y, _("Blank tags: #label. Saved in descriptions.json, used by every description."), 8,
                     fill=FAINT)
             y += 22
         text = self._desc_text(d)
@@ -1347,7 +1362,7 @@ class TemplatePage(SlotForm):
             self._t(p, x, y, self.fit(ln, 9, "", w) if ln else " ", 9, fill=DIM)
             y += 17
         if len(lines) > len(shown):
-            self._t(p, x, y, f"… {len(lines) - len(shown)} more lines", 8, fill=FAINT)
+            self._t(p, x, y, ngettext("… {n} more line", "… {n} more lines", len(lines) - len(shown)).format(n=len(lines) - len(shown)), 8, fill=FAINT)
             y += 18
         y += 8
         bw = (w - 10) / 2
@@ -1355,10 +1370,10 @@ class TemplatePage(SlotForm):
         def copy():
             self.clipboard_clear()
             self.clipboard_append(self._desc_text(d))
-            self.message = "YouTube description copied."
+            self.message = _("YouTube description copied.")
             self.redraw_later()
-        self._small_pill(p, (x, y, x + bw, y + 30), "Copy description", copy, f"{d.stem}|yd-copy", "")
-        self._small_pill(p, (x + bw + 10, y, x + w, y + 30), "Open descriptions.json",
+        self._small_pill(p, (x, y, x + bw, y + 30), _("Copy description"), copy, f"{d.stem}|yd-copy", "")
+        self._small_pill(p, (x + bw + 10, y, x + w, y + 30), _("Open descriptions.json"),
                          lambda: os.path.isfile(yd.JSON_FILE) and os.startfile(yd.JSON_FILE), f"{d.stem}|yd-open",
                          "edit")
         return y + 30
@@ -1367,7 +1382,7 @@ class TemplatePage(SlotForm):
         g = cs.generator()
         eng = g.eng
         s = g.settings()
-        self._label(p, x, y, "Size")
+        self._label(p, x, y, _("Size"))
         size = s.get("size") if s.get("size") in eng.OUTPUT_SIZES else "Template size"
 
         def set_setting(k, v):
@@ -1375,55 +1390,54 @@ class TemplatePage(SlotForm):
             st[k] = v
             g.save_settings(st)
             self.redraw_later()
-        y = self._pills(p, x + LW, y + 1, w - LW, [(k, SIZE_LABELS.get(k, k)) for k in eng.OUTPUT_SIZES], size,
+        y = self._pills(p, x + LW, y + 1, w - LW, [(k, _(SIZE_LABELS.get(k, k))) for k in eng.OUTPUT_SIZES], size,
                         lambda v: set_setting("size", v), "tg-size") + 8
-        self._label(p, x, y, "Upscaler")
+        self._label(p, x, y, _("Upscaler"))
         ai = eng.ai_available()
-        ups = [("gimp", "Standard"), ("ai", "AI anime" if ai else "AI (not installed)")]
+        ups = [("gimp", _("Standard")), ("ai", _("AI anime") if ai else _("AI (not installed)"))]
         y = self._pills(p, x + LW, y + 1, w - LW, ups, s.get("upscaler") or "gimp",
                         lambda v: set_setting("upscaler", v) if (v != "ai" or ai) else None, "tg-ups") + 4
-        hint = "The upscaler is only used when the size differs from the template's."
+        hint = _("The upscaler is only used when the size differs from the template's.")
         self._t(p, x + LW, y + 2, hint, 8, fill=FAINT, width=w - LW, lines=2)
         y += p.text_h(hint, 8, "", w - LW, 2) + 8
         # renderer: Pillow from the template's kit (fast, no GIMP), or GIMP itself
         rend = s.get("renderer", "auto")
         if cs.is_json(d.stem):                      # a template.json template: always Pillow
-            self._label(p, x, y, "Renderer")
-            self._t(p, x + LW, y + 6, "Fast (no GIMP): made without GIMP, from its template.json.", 8, fill=FAINT,
+            self._label(p, x, y, _("Renderer"))
+            self._t(p, x + LW, y + 6, _("Fast (no GIMP): made without GIMP, from its template.json."), 8, fill=FAINT,
                     width=w - LW, lines=2)
             y += ROW + 8
             rend = "json"
         elif not cs.gimp_found():                   # an .xcf template, no GIMP: only its kit can draw it
-            self._label(p, x, y, "Renderer")
+            self._label(p, x, y, _("Renderer"))
             ready = cs.pillow_ready(d.stem)
-            hint = (f"{eng.GIMP_MISSING}. " + ("This template is prepared: cards render in a few seconds." if ready
-                    else "This template isn't prepared for it: install GIMP 3 once (or pick its folder in "
-                         "Settings › Folders) to prepare it, or use a template.json template."))
+            hint = (_(eng.GIMP_MISSING) + ". " + (_("This template is prepared: cards render in a few seconds.") if ready
+                    else _("This template isn't prepared for it: install GIMP 3 once (or pick its folder in Settings › Folders) to prepare it, or use a template.json template.")))
             self._t(p, x + LW, y + 6, hint, 8, fill=GOLD_HEX if not ready else FAINT, width=w - LW, lines=3)
             y += max(ROW, p.text_h(hint, 8, "", w - LW, 3) + 6) + 8
             rend = "json"                           # nothing more to choose or prepare here
         else:
-            self._label(p, x, y, "Renderer")
-            y = self._pills(p, x + LW, y + 1, w - LW, [("auto", "Fast (no GIMP)"), ("gimp", "GIMP")], rend,
+            self._label(p, x, y, _("Renderer"))
+            y = self._pills(p, x + LW, y + 1, w - LW, [("auto", _("Fast (no GIMP)")), ("gimp", "GIMP")], rend,
                             lambda v: set_setting("renderer", v), "tg-rend") + 4
         if rend not in ("gimp", "json"):
             busy, ready = cs.kit_busy(d.stem), cs.pillow_ready(d.stem)
-            hint = ("Preparing this template for fast renders (GIMP exports its layers, a few minutes)…" if busy
-                    else "Ready: cards render in a few seconds, without GIMP." if ready
-                    else "Not prepared yet: the next card renders in GIMP and prepares it, or prepare it now.")
+            hint = (_("Preparing this template for fast renders (GIMP exports its layers, a few minutes)…") if busy
+                    else _("Ready: cards render in a few seconds, without GIMP.") if ready
+                    else _("Not prepared yet: the next card renders in GIMP and prepares it, or prepare it now."))
             hw = w - LW - (0 if busy or ready else 130)
             self._t(p, x + LW, y + 2, hint, 8, fill=FAINT, width=hw, lines=2)
             if not busy and not ready:
                 def prep(stem=d.stem):
                     def done(res):
-                        m = ("Ready for fast renders." if res.get("ok")
-                             else "⚠ Could not prepare it: " + (res.get("error") or "")[-200:])
+                        m = (_("Ready for fast renders.") if res.get("ok")
+                             else _("⚠ Could not prepare it: {error}").format(error=tr_lines(res.get("error") or "")[-200:]))
                         self.calls.put(lambda: (setattr(self, "message", m), self.redraw_later()))
                     cs.prepare_kit(stem, done)
                     self.redraw_later()
-                self._small_pill(p, (x + w - 120, y, x + w, y + 28), "Prepare now", prep, f"{d.stem}|kit-prep", "")
+                self._small_pill(p, (x + w - 120, y, x + w, y + 28), _("Prepare now"), prep, f"{d.stem}|kit-prep", "")
             y += max(p.text_h(hint, 8, "", hw, 2), 28 if not busy and not ready else 0) + 8
-        self._label(p, x, y, "Output file")
+        self._label(p, x, y, _("Output file"))
 
         def set_out(t):
             d.out = t.strip()
@@ -1433,17 +1447,17 @@ class TemplatePage(SlotForm):
         auto = d.out.strip() == ""
         o = cs.output_path(d)
         short = f"{o.parent.name}\\{o.name}"                  # the whole path would wrap over the buttons
-        hint = f"Empty: automatic name, {short}" if auto else f"→ {short}"
+        hint = _("Empty: automatic name, {name}").format(name=short) if auto else f"→ {short}"
         self._t(p, x + LW, y + 2, hint, 8, fill=FAINT, width=w - LW, lines=2)
         y += p.text_h(hint, 8, "", w - LW, 2) + 10
-        pills = [("Open output folder", lambda: (g.output.mkdir(parents=True, exist_ok=True),
+        pills = [(_("Open output folder"), lambda: (g.output.mkdir(parents=True, exist_ok=True),
                                                  os.startfile(g.output)), "folder"),
-                 ("Change output folder…", lambda: self.tg_pick_output(d), "folder"),
-                 ("Reset to template", lambda: self.tg_reset(d), "refresh"),
-                 ("Load preset…", lambda: self.tg_load_preset(d), None),
-                 ("Save preset…", lambda: self.tg_save_preset(d), None)]
+                 (_("Change output folder…"), lambda: self.tg_pick_output(d), "folder"),
+                 (_("Reset to template"), lambda: self.tg_reset(d), "refresh"),
+                 (_("Load preset…"), lambda: self.tg_load_preset(d), None),
+                 (_("Save preset…"), lambda: self.tg_save_preset(d), None)]
         if not cs.is_json(d.stem) and cs.gimp_found():
-            pills.append(("Re-read layers", lambda: self.tg_read_layers(d.stem), None))
+            pills.append((_("Re-read layers"), lambda: self.tg_read_layers(d.stem), None))
         cols = 2 if w < 560 else 3
         bw = (w - 8 * (cols - 1)) / cols
         for i, (lab, fn, ic) in enumerate(pills):
@@ -1457,19 +1471,19 @@ class TemplatePage(SlotForm):
         from .musicpicker import UserConfig
         cfg = UserConfig()
         f = filedialog.askdirectory(parent=self, initialdir=cfg.card_folder if Path(cfg.card_folder).is_dir()
-                                    else None, title="Folder for cards and thumbnails")
+                                    else None, title=_("Folder for cards and thumbnails"))
         if f:
             cfg.card_folder = f
-            self.message = f"Cards and thumbnails are now saved in {Path(f)}"
+            self.message = _("Cards and thumbnails are now saved in {folder}").format(folder=Path(f))
             self.redraw_later()
 
     # ------------------------------------------------------------ presets, reset
     def tg_reset(self, d):
         d.cfg.clear()
         d.cfg.update(cs.fresh_cfg(d))
-        self.message = "Back to the template as saved in the .xcf."
+        self.message = _("Back to the template as saved in the .xcf.")
         self.tg_changed(d)
-        self.message = "Back to the template as saved in the .xcf."
+        self.message = _("Back to the template as saved in the .xcf.")
 
     def _presets_dir(self, d) -> Path:
         folder = cs.generator().dir / "presets" / d.stem
@@ -1479,27 +1493,27 @@ class TemplatePage(SlotForm):
     def tg_save_preset(self, d):
         self.tg_commit()
         path = filedialog.asksaveasfilename(parent=self, initialdir=str(self._presets_dir(d)), defaultextension=".json",
-                                            initialfile="preset.json", title=f"Save preset ({d.title})",
-                                            filetypes=[("Preset", "*.json")])
+                                            initialfile="preset.json", title=_("Save preset ({title})").format(title=d.title),
+                                            filetypes=[(_("Preset"), "*.json")])
         if path:
             Path(path).write_text(json.dumps(d.cfg, indent=2, ensure_ascii=False), encoding="utf-8")
-            self.message = f"Preset saved: {path}"
+            self.message = _("Preset saved: {path}").format(path=path)
             self.redraw()
 
     def tg_load_preset(self, d):
         path = filedialog.askopenfilename(parent=self, initialdir=str(self._presets_dir(d)),
-                                          title=f"Load preset ({d.title})", filetypes=[("Preset", "*.json")])
+                                          title=_("Load preset ({title})").format(title=d.title), filetypes=[(_("Preset"), "*.json")])
         if not path:
             return
         try:
             n = cs.load_draft(d.stem, None, json.loads(Path(path).read_text(encoding="utf-8")), d.preset)
         except Exception as e:
-            self.message = f"⚠ Could not load the preset: {e}"
+            self.message = _("⚠ Could not load the preset: {error}").format(error=e)
             return self.redraw()
         d.cfg.clear()
         d.cfg.update(n.cfg)
         self.tg_changed(d)
-        self.message = f"Preset loaded: {Path(path).name}"
+        self.message = _("Preset loaded: {name}").format(name=Path(path).name)
 
 
 # ================================================================ the picture made, over the app

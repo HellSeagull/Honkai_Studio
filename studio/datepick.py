@@ -10,6 +10,9 @@ import calendar
 import datetime as dt
 import tkinter as tk
 
+from studio.i18n import _, month_name, weekday_short
+from studio.rounds import month_short
+
 WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MINUTE_STEP = 5
 
@@ -31,7 +34,7 @@ def step_minute(m: int, d: int, step: int = MINUTE_STEP) -> int:
 
 
 def nice_date(d: dt.date) -> str:
-    return f"{WEEKDAY_NAMES[d.weekday()]} {d.day} {d:%b %Y}"
+    return f"{weekday_short(d.weekday())} {d.day} {month_short(d.month)} {d.year}"
 
 
 class DateTimePicker(tk.Frame):
@@ -39,7 +42,7 @@ class DateTimePicker(tk.Frame):
     touching any part starts from `default` (a datetime). get() / set("YYYY-MM-DD HH:MM" or "")."""
 
     def __init__(self, parent, bg: str, field: str, line: str, fg: str, accent: str, ink: str, font,
-                 default: dt.datetime, empty_label: str = "Now"):
+                 default: dt.datetime, empty_label: str = ""):
         super().__init__(parent, bg=bg)
         self.c = dict(bg=bg, field=field, line=line, fg=fg, accent=accent, ink=ink)
         self.font, self.default, self.empty_label = font, default, empty_label
@@ -55,7 +58,7 @@ class DateTimePicker(tk.Frame):
 
         self.date_b = btn("", self.open_month)
         self.date_b.pack(side="left", ipady=3)
-        tk.Label(self, text="  at  ", bg=bg, fg=fg, font=font).pack(side="left")
+        tk.Label(self, text="  " + _("at") + "  ", bg=bg, fg=fg, font=font).pack(side="left")
         btn("‹", lambda: self.step_time(-1, 0)).pack(side="left", ipady=3)
         self.h_l = tk.Label(self, bg=field, fg=fg, font=font, width=3)
         self.h_l.pack(side="left", ipady=4)
@@ -89,7 +92,7 @@ class DateTimePicker(tk.Frame):
 
     def show(self):
         v = self.value
-        self.date_b.configure(text=(nice_date(v.date()) if v else self.empty_label) + "  ▾")
+        self.date_b.configure(text=(nice_date(v.date()) if v else self.empty_label or _("Now")) + "  ▾")
         self.h_l.configure(text=f"{v.hour:02d}" if v else "--")
         self.m_l.configure(text=f"{v.minute:02d}" if v else "--")
 
@@ -148,9 +151,9 @@ class DateTimePicker(tk.Frame):
                   activebackground=c["line"], cursor="hand2", bd=0, padx=10).pack(side="left")
         tk.Button(head, text="›", command=lambda: nav(1), bg=c["bg"], fg=c["fg"], relief="flat", font=self.font,
                   activebackground=c["line"], cursor="hand2", bd=0, padx=10).pack(side="right")
-        tk.Label(head, text=f"{calendar.month_name[m]} {y}", bg=c["bg"], fg=c["fg"], font=self.font).pack()
-        for i, n in enumerate(WEEKDAY_NAMES):
-            tk.Label(f, text=n[:2], bg=c["bg"], fg=c["fg"] if i < 5 else c["accent"], font=self.font,
+        tk.Label(head, text=f"{month_name(m)} {y}", bg=c["bg"], fg=c["fg"], font=self.font).pack()
+        for i in range(7):
+            tk.Label(f, text=weekday_short(i)[:2], bg=c["bg"], fg=c["fg"] if i < 5 else c["accent"], font=self.font,
                      width=4).grid(row=1, column=i)
         today, chosen = dt.date.today(), (self.value.date() if self.value else None)
         for r, week in enumerate(month_rows(y, m)):

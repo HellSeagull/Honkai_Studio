@@ -17,6 +17,8 @@ from ctypes import wintypes
 from datetime import datetime
 from pathlib import Path
 
+from studio.i18n import _
+
 from .data import APP_DIR
 
 SECRET = APP_DIR / "secrets" / "hoyolab.dat"
@@ -43,12 +45,12 @@ class _Blob(ctypes.Structure):
 
 def _cookie() -> str:
     if not SECRET.exists():
-        raise HoyoError("No HoYoLAB login saved yet: run set-hoyolab-login.bat in the Card_Maker folder.")
+        raise HoyoError(_("No HoYoLAB login saved yet: run set-hoyolab-login.bat in the Card_Maker folder."))
     raw = bytes.fromhex(SECRET.read_text(encoding="ascii").strip())
     buf = ctypes.create_string_buffer(raw, len(raw))
     src, out = _Blob(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), _Blob()
     if not ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(src), None, None, None, None, 0, ctypes.byref(out)):
-        raise HoyoError("Could not read the HoYoLAB login (saved by another Windows account?). Run set-hoyolab-login.bat again.")
+        raise HoyoError(_("Could not read the HoYoLAB login (saved by another Windows account?). Run set-hoyolab-login.bat again."))
     try:
         return ctypes.string_at(out.pbData, out.cbData).decode("utf-16-le")
     finally:
@@ -57,7 +59,7 @@ def _cookie() -> str:
 
 def _ds() -> str:
     t = int(time.time())
-    r = "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(6))
+    r = "".join(random.choice(string.ascii_lowercase + string.digits) for _x in range(6))
     return f"{t},{r},{hashlib.md5(f'salt={SALT}&t={t}&r={r}'.encode()).hexdigest()}"
 
 
@@ -74,7 +76,7 @@ def roles() -> list[dict]:
     """Star Rail accounts linked to the login: [{game_uid, nickname, region…}]."""
     j = _get(ROLES_URL)
     if j.get("retcode") != 0:
-        raise HoyoError(f"HoYoLAB: {j.get('message')} (code {j.get('retcode')})")
+        raise HoyoError(_("HoYoLAB: {message} (code {code})").format(message=j.get("message"), code=j.get("retcode")))
     return (j.get("data") or {}).get("list") or []
 
 
@@ -82,21 +84,21 @@ def avatars(uid: str) -> tuple[dict, str]:
     """(the avatar/info answer, note). Online when possible (and saved), else the saved copy."""
     server = SERVERS.get(str(uid)[:1])
     if not server:
-        raise HoyoError(f"Unknown server for UID {uid}")
+        raise HoyoError(_("Unknown server for UID {uid}").format(uid=uid))
     file = HOYO_DIR / f"{uid}.json"
     try:
         body = _get(AVATARS_URL.format(server=server, uid=uid))
         if body.get("retcode") == 0:
             HOYO_DIR.mkdir(parents=True, exist_ok=True)
             file.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
-            return body, "fetched and saved on this PC"
-        err = f"HoYoLAB: {body.get('message')} (code {body.get('retcode')})"
+            return body, _("fetched and saved on this PC")
+        err = _("HoYoLAB: {message} (code {code})").format(message=body.get("message"), code=body.get("retcode"))
     except HoyoError:
         raise
     except Exception as e:                           # offline, timeout…
         err = str(e)
     if file.exists():
-        return json.loads(file.read_text(encoding="utf-8")), f"saved copy (HoYoLAB unavailable: {err})"
+        return json.loads(file.read_text(encoding="utf-8")), _("saved copy (HoYoLAB unavailable: {error})").format(error=err)
     raise HoyoError(err)
 
 

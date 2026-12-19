@@ -18,6 +18,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from studio.i18n import _
+
 APP_DIR = Path(__file__).resolve().parent.parent
 YT_DIR = APP_DIR / "youtube"
 CLIENT_SECRET = YT_DIR / "client_secret.json"
@@ -128,13 +130,13 @@ def credentials(interactive: bool = True):
         except Exception:
             creds = None
     if not interactive:
-        raise RuntimeError("Not signed in to YouTube.")
+        raise RuntimeError(_("Not signed in to YouTube."))
     if not CLIENT_SECRET.exists():
-        raise FileNotFoundError(f"Put client_secret.json in {YT_DIR} first (README: Publish on YouTube).")
+        raise FileNotFoundError(_("Put client_secret.json in {folder} first (README: Publish on YouTube).").format(folder=YT_DIR))
     from google_auth_oauthlib.flow import InstalledAppFlow
     flow = InstalledAppFlow.from_client_secrets_file(str(CLIENT_SECRET), SCOPES)
     creds = flow.run_local_server(port=0, prompt="consent",
-                                  success_message="Signed in. You can close this tab and go back to Video Maker.")
+                                  success_message=_("Signed in. You can close this tab and go back to Video Maker."))
     YT_DIR.mkdir(parents=True, exist_ok=True)
     TOKEN.write_text(creds.to_json(), encoding="utf-8")
     return creds
@@ -189,7 +191,7 @@ def abandon(yt, req, title: str, since: float, progress=lambda frac, msg: None) 
     uri = getattr(req, "resumable_uri", None)
     if uri:
         try:
-            resp, _ = req.http.request(uri, method="DELETE")
+            resp, _x = req.http.request(uri, method="DELETE")
             log(f"cancel: session closed ({resp.status})")
         except Exception as e:
             log(f"cancel: closing the session failed: {e}")
@@ -202,7 +204,7 @@ def abandon(yt, req, title: str, since: float, progress=lambda frac, msg: None) 
     from datetime import datetime, timezone
     deleted = []
     for attempt in range(8):                       # the half video can take a few seconds to show up
-        progress(0.0, "Removing the unfinished upload from YouTube…")
+        progress(0.0, _("Removing the unfinished upload from YouTube…"))
         try:
             items = yt.playlistItems().list(part="snippet", playlistId=uploads, maxResults=15).execute().get("items", [])
         except Exception as e:
@@ -250,7 +252,7 @@ def upload(yt, post: Post, progress=lambda frac, msg: None, cancel=None) -> dict
     total = max(1, os.path.getsize(post.video))
     req = yt.videos().insert(part="snippet,status", body=body, media_body=media, notifySubscribers=True)
     resp, tries = None, 0
-    progress(0.0, f"Uploading 0 of {_mb(total)}…")
+    progress(0.0, _("Uploading 0 of {total}…").format(total=_mb(total)))
     t0 = time.time()
     log(f"upload start: {post.video} ({total} bytes) \"{post.title}\"")
     while resp is None:
@@ -266,8 +268,10 @@ def upload(yt, post: Post, progress=lambda frac, msg: None, cancel=None) -> dict
                 left = (total - sent) / speed if speed > 0 else 0
                 m, sec = divmod(int(left), 60)
                 h, m = divmod(m, 60)
-                eta = f"{h} h {m:02d} min" if h else f"{m} min {sec:02d} s" if m else f"{sec} s"
-                progress(sent / total, f"{_mb(sent)} of {_mb(total)}  ·  {speed * 8 / 1e6:.1f} Mbit/s  ·  {eta} left")
+                eta = (_("{h} h {m} min").format(h=h, m=f"{m:02d}") if h
+                       else _("{m} min {s} s").format(m=m, s=f"{sec:02d}") if m else _("{s} s").format(s=sec))
+                progress(sent / total, _("{sent} of {total}  ·  {speed} Mbit/s  ·  {eta} left").format(
+                    sent=_mb(sent), total=_mb(total), speed=f"{speed * 8 / 1e6:.1f}", eta=eta))
                 log(f"  confirmed {sent} / {total} ({sent / total * 100:.1f} %) after {dt:.1f} s")
             tries = 0
         except HttpError as e:
@@ -286,20 +290,20 @@ def upload(yt, post: Post, progress=lambda frac, msg: None, cancel=None) -> dict
     log(f"upload done: {vid} after {time.time() - t0:.0f} s")
     warnings = []
     if post.thumbnail and Path(post.thumbnail).exists():
-        progress(1.0, "Thumbnail…")
+        progress(1.0, _("Thumbnail…"))
         try:
             jpg = thumbnail_jpeg(post.thumbnail, YT_DIR / "thumb.jpg")
             yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(jpg), mimetype="image/jpeg")).execute()
         except HttpError as e:
-            warnings.append("thumbnail not set (is the channel verified for custom thumbnails?): "
-                            + _reason(e))
+            warnings.append(_("thumbnail not set (is the channel verified for custom thumbnails?): {reason}").format(
+                reason=_reason(e)))
     if post.playlist:
-        progress(1.0, "Playlist…")
+        progress(1.0, _("Playlist…"))
         try:
             yt.playlistItems().insert(part="snippet", body={"snippet": {
                 "playlistId": post.playlist, "resourceId": {"kind": "youtube#video", "videoId": vid}}}).execute()
         except HttpError as e:
-            warnings.append("not added to the playlist: " + _reason(e))
+            warnings.append(_("not added to the playlist: {reason}").format(reason=_reason(e)))
     out = {"id": vid, "url": f"https://youtu.be/{vid}", "studio": f"https://studio.youtube.com/video/{vid}/edit",
            "title": post.title, "privacy": status["privacyStatus"], "publish_at": post.publish_at,
            "uploaded": time.strftime("%Y-%m-%d %H:%M:%S"), "warnings": warnings}

@@ -25,7 +25,8 @@ from PIL import Image
 from studio.canvaspage import CanvasPage
 from studio.look import (SIDE_W, SIDEBAR, DIM, FAINT, GOLD, GOLD_HEX, WHITE, YELLOW_HEX, Paint, backdrop,
                           ribbon_band)
-from studio.switcher import draw_switch
+from studio.i18n import _, ngettext, weekday_short
+from studio.switcher import draw_switch, mode_name
 from studio.watch import watch, touch_seen
 from studio import appearance as ap
 from studio import sheet as sh
@@ -34,7 +35,7 @@ from videomaker import gamedata as gd
 from videomaker.launcher import Recordings
 from videomaker.tgpage import PANEL_TINT
 
-from studio.rounds import (FILE, RULES, WEEKDAYS, load, save, parse_hm, parse_end, round_of, run_time, posted, left, local, presets)  # noqa: F401
+from studio.rounds import (FILE, RULES, WEEKDAYS, load, save, parse_hm, parse_end, round_of, run_time, posted, left, local, presets, day_text)  # noqa: F401
 
 YELLOW = (255, 225, 74)
 
@@ -91,12 +92,12 @@ class WeekPage(CanvasPage, tk.Frame):
         try:
             return load(), ""
         except (OSError, ValueError) as e:
-            return {"games": {}}, f"⚠ calendar.json can't be read ({e}); fix it and it is read again."
+            return {"games": {}}, _("⚠ calendar.json can't be read ({error}); fix it and it is read again.").format(error=e)
 
     def reload(self):
         self.cal, self.error = self.read()
         if not self.error and self.sheet is None:
-            self.message = "calendar.json changed: read again."
+            self.message = _("calendar.json changed: read again.")
         self.redraw_later()
 
     def tick(self):
@@ -118,7 +119,7 @@ class WeekPage(CanvasPage, tk.Frame):
         return None, None
 
     def on_click(self, e):
-        fn, _ = self.hit(e)
+        fn, _key = self.hit(e)
         if fn:
             fn()
 
@@ -161,15 +162,15 @@ class WeekPage(CanvasPage, tk.Frame):
         rem.setdefault("every_minutes", 60)
         from studio import watcher
         rem["_startup"] = watcher.with_windows()          # not saved in calendar.json: the user's Run key
-        groups.append(sh.Form("Reminders of a new round", rem, [
-            sh.Field("on", "Remind me", "bool", 46,
-                     hint="a Windows notification (Recorder tray) and a question in Honkai Studio"),
-            sh.Field("_startup", "Start with Windows", "bool", 46,
-                     hint="remind me even when Honkai Studio is closed (a small background watcher, this PC only)"),
-            sh.Field("after_minutes", "Minutes after it starts", "num", 60,
-                     hint="30 = Superstring resetting at 18:00 reminds at 18:30 (or when the PC wakes up after)"),
-            sh.Field("every_minutes", "Again every (minutes)", "num", 60,
-                     hint="until you answer Got it")]))
+        groups.append(sh.Form(_("Reminders of a new round"), rem, [
+            sh.Field("on", _("Remind me"), "bool", 46,
+                     hint=_("a Windows notification (Recorder tray) and a question in Honkai Studio")),
+            sh.Field("_startup", _("Start with Windows"), "bool", 46,
+                     hint=_("remind me even when Honkai Studio is closed (a small background watcher, this PC only)")),
+            sh.Field("after_minutes", _("Minutes after it starts"), "num", 60,
+                     hint=_("30 = Superstring resetting at 18:00 reminds at 18:30 (or when the PC wakes up after)")),
+            sh.Field("every_minutes", _("Again every (minutes)"), "num", 60,
+                     hint=_("until you answer Got it"))]))
         patch_forms: dict = {}
         for key, g in games.items():
             rows = []
@@ -187,79 +188,83 @@ class WeekPage(CanvasPage, tk.Frame):
                     opts = opts + (r["preset"],)
                 rows.append(r)
             tables.append((g, rows))
-            groups.append(sh.Form(f"{key}: the game", g, [
-                sh.Field("label", "Name", "text", 240),
-                sh.Field("utc_offset", "Server time zone", "num", 60, hint="hours from UTC (Europe = 1, America = -5, "
-                                                                          "Asia = 8): every time below is server time")]))
+            groups.append(sh.Form(_("{game}: the game").format(game=key), g, [
+                sh.Field("label", _("Name"), "text", 240),
+                sh.Field("utc_offset", _("Server time zone"), "num", 60,
+                         hint=_("hours from UTC (Europe = 1, America = -5, Asia = 8): every time below is server "
+                                "time"))]))
             pt = patch_forms.setdefault(key, self.patch_form(key))
-            groups.append(sh.Form(f"{key}: the patch", pt, [
-                sh.Field("name", "Version on now", "text", 80),
-                sh.Field("start", "It came out on", "date", 150),
-                sh.Field("days", "A patch lasts (days)", "num", 60,
-                         hint="the next one is guessed after that (4.7 -> 4.8); saved as yours, over gamedata.json"),
-                sh.Field("check", "Check", "bool", 46, hint="dates nobody confirmed yet")]))
-            groups.append(sh.Rows(f"{key}: contents", rows, [
-                sh.Field("label", "Content", "text", 150), sh.Field("preset", "Preset", "choice", 120, opts),
-                sh.Field("every", "Every", "choice", 76, ("week", "days")),
-                sh.Field("_starts", "Opens", "weektimes", 150, when=weekly),
-                sh.Field("_ends", "Closes", "weektimes", 150, when=weekly),
-                sh.Field("start", "A round started on", "date", 150, when=rotation),
-                sh.Field("days", "Lasts (days)", "num", 74, when=rotation),
-                sh.Field("at", "At", "clock", 116, when=rotation),
-                sh.Field("_remind", "Remind on", "weektimes", 130, ("empty",)),
-                sh.Field("check", "Check", "bool", 46), sh.Field("note", "Note", "text", 100)],
-                new={"label": "New content", "preset": "", "every": "week", "_ends": "Sun 22:00", "check": True},
-                note="Every week: the weekdays + times it opens (empty = right when it closed) and closes.  "
-                     "Every N days (a rotation): the date one round started, its length (6 weeks = 42) and the time.  "
-                     "Remind on: days to remind on (empty = once, when it opens).  Check on = a guessed time."))
+            groups.append(sh.Form(_("{game}: the patch").format(game=key), pt, [
+                sh.Field("name", _("Version on now"), "text", 80),
+                sh.Field("start", _("It came out on"), "date", 150),
+                sh.Field("days", _("A patch lasts (days)"), "num", 60,
+                         hint=_("the next one is guessed after that (4.7 -> 4.8); saved as yours, over gamedata.json")),
+                sh.Field("check", _("Check"), "bool", 46, hint=_("dates nobody confirmed yet"))]))
+            groups.append(sh.Rows(_("{game}: contents").format(game=key), rows, [
+                sh.Field("label", _("Content"), "text", 150), sh.Field("preset", _("Preset"), "choice", 120, opts),
+                sh.Field("every", _("Every"), "choice", 76, ("week", "days")),
+                sh.Field("_starts", _("Opens"), "weektimes", 150, when=weekly),
+                sh.Field("_ends", _("Closes"), "weektimes", 150, when=weekly),
+                sh.Field("start", _("A round started on"), "date", 150, when=rotation),
+                sh.Field("days", _("Lasts (days)"), "num", 74, when=rotation),
+                sh.Field("at", _("At"), "clock", 116, when=rotation),
+                sh.Field("_remind", _("Remind on"), "weektimes", 130, ("empty",)),
+                sh.Field("check", _("Check"), "bool", 46), sh.Field("note", _("Note"), "text", 100)],
+                new={"label": _("New content"), "preset": "", "every": "week", "_ends": "Sun 22:00", "check": True},
+                note=_("Every week: the weekdays + times it opens (empty = right when it closed) and closes.  "
+                       "Every N days (a rotation): the date one round started, its length (6 weeks = 42) and the "
+                       "time.  Remind on: days to remind on (empty = once, when it opens).  Check on = a guessed "
+                       "time.")))
 
         def save_cal():
             try:
                 rem["after_minutes"] = max(0.0, float(rem.get("after_minutes") or 0))
                 rem["every_minutes"] = max(5.0, float(rem.get("every_minutes") or 60))
             except (TypeError, ValueError):
-                raise ValueError("Reminders: minutes must be numbers") from None
+                raise ValueError(_("Reminders: minutes must be numbers")) from None
             rem["on"] = bool(rem.get("on"))
             startup = bool(rem.get("_startup"))
             for key, (g, rows) in zip(list(games), tables):
                 out = []
                 for r in rows:
                     c = {k: v for k, v in r.items() if not k.startswith("_")}
-                    name = c.get("label") or "a content"
+                    name = c.get("label") or _("a content")
                     c.setdefault("id", (c.get("preset") or name).upper().replace(" ", "_"))
                     if c.get("every") == "days":
                         c.pop("ends", None)
                         c.pop("starts", None)
                         c.setdefault("start", "")
                         if not c.get("days"):
-                            raise ValueError(f"{key} · {name}: how many days is a round?")
+                            raise ValueError(_("{game} · {name}: how many days is a round?").format(game=key, name=name))
                         if c.get("start"):
                             try:
                                 dt.date.fromisoformat(str(c["start"]).strip())
                             except ValueError:
-                                raise ValueError(f"{key} · {name}: round start “{c['start']}” is not a date "
-                                                 "like 2026-12-01") from None
+                                raise ValueError(_("{game} · {name}: round start “{text}” is not a date like 2026-12-01").format(
+                                    game=key, name=name, text=c["start"])) from None
                         if c.get("at"):
                             try:
                                 parse_hm(c["at"])
                             except ValueError:
-                                raise ValueError(f"{key} · {name}: “{c['at']}” is not a time like 04:00") from None
+                                raise ValueError(_("{game} · {name}: “{text}” is not a time like 04:00").format(
+                                    game=key, name=name, text=c["at"])) from None
                     else:
                         ends = [e.strip() for e in str(r.get("_ends") or "").split(",") if e.strip()]
                         if not ends:
-                            raise ValueError(f"{key} · {name}: when does a round end? (e.g. Sun 22:00)")
+                            raise ValueError(_("{game} · {name}: when does a round end? (e.g. Sun 22:00)").format(
+                                game=key, name=name))
                         for e in ends:
                             try:
                                 parse_end(e)
                             except ValueError as err:
-                                raise ValueError(f"{key} · {name}: {err}") from None
+                                raise ValueError(_("{game} · {name}: {error}").format(game=key, name=name, error=err)) from None
                         c["ends"] = ends
                         starts = [e.strip() for e in str(r.get("_starts") or "").split(",") if e.strip()]
                         for e in starts:
                             try:
                                 parse_end(e)
                             except ValueError as err:
-                                raise ValueError(f"{key} · {name}: {err}") from None
+                                raise ValueError(_("{game} · {name}: {error}").format(game=key, name=name, error=err)) from None
                         if starts:
                             c["starts"] = starts
                         else:
@@ -271,7 +276,8 @@ class WeekPage(CanvasPage, tk.Frame):
                         try:
                             parse_end(e)
                         except ValueError as err:
-                            raise ValueError(f"{key} · {name}: remind on: {err}") from None
+                            raise ValueError(_("{game} · {name}: remind on: {error}").format(
+                                game=key, name=name, error=err)) from None
                     if remind:
                         c["remind"] = remind
                     else:
@@ -285,10 +291,10 @@ class WeekPage(CanvasPage, tk.Frame):
                 try:
                     watcher.set_with_windows(startup)
                 except Exception as e:
-                    raise ValueError(f"Start with Windows: {type(e).__name__}: {e}") from None
+                    raise ValueError(_("Start with Windows: {error}").format(error=f"{type(e).__name__}: {e}")) from None
             for key, pt in patch_forms.items():
                 self.save_patch(key, pt)
-            self.startup_note = ("  Starts with Windows: the reminder watcher is running." if startup else "")
+            self.startup_note = ("  " + _("Starts with Windows: the reminder watcher is running.") if startup else "")
             rem.pop("_startup", None)                     # the user's Run key, not calendar.json
             try:
                 save(cal)
@@ -297,8 +303,8 @@ class WeekPage(CanvasPage, tk.Frame):
             cal["reminders"].pop("_startup", None)
             self.cal, self.error = cal, ""
 
-        self.sheet = sh.Sheet("Edit calendar", "When each content's round ends or resets, per game. Saved in "
-                              "calendar.json (the page follows it).", groups, save_cal)
+        self.sheet = sh.Sheet(_("Edit calendar"), _("When each content's round ends or resets, per game. Saved in "
+                                                      "calendar.json (the page follows it)."), groups, save_cal)
         self.redraw_later()
 
     # ------------------------------------------------------------ the patch (gamedata.json)
@@ -318,16 +324,17 @@ class WeekPage(CanvasPage, tk.Frame):
             try:
                 dt.date.fromisoformat(start)
             except ValueError:
-                raise ValueError(f"{game} · patch: “{start}” is not a date like 2026-11-11") from None
+                raise ValueError(_("{game} · patch: “{text}” is not a date like 2026-11-11").format(
+                    game=game, text=start)) from None
             if not was or name != was["name"] or start != was["start"].date().isoformat():
                 mine = [v for v in gd.user(game).get("versions") or [] if v.get("name") != name]
                 gd.set_user(game, ("versions",), mine + [{"name": name, "start": start}])
         try:
             days = int(float(pt.get("days") or 0))
         except (TypeError, ValueError):
-            raise ValueError(f"{game} · patch: how many days does a patch last?") from None
+            raise ValueError(_("{game} · patch: how many days does a patch last?").format(game=game)) from None
         if days < 1:
-            raise ValueError(f"{game} · patch: how many days does a patch last?")
+            raise ValueError(_("{game} · patch: how many days does a patch last?").format(game=game))
         if days != pt.get("_days"):
             gd.set_user(game, ("days",), days)
         if bool(pt.get("check")) != pt.get("_check"):
@@ -353,12 +360,12 @@ class WeekPage(CanvasPage, tk.Frame):
         """One click: the suggested values become the stored ones (descriptions.json "Values")."""
         got = self.offers(game, gd.suggest(game))
         try:
-            for k, (_, v, _) in got.items():
+            for k, (_old, v, _say) in got.items():
                 self.yd.set_value(game, k, v)
-            self.message = f"{game}: " + ", ".join(f"{k} {v}" for k, (_, v, _) in got.items()) + \
-                " saved (Template Generator values: descriptions, titles, cards)."
+            self.message = _("{game}: {values} saved (Template Generator values: descriptions, titles, cards).").format(
+                game=game, values=", ".join(f"{k} {v}" for k, (_old, v, _say) in got.items()))
         except Exception as e:
-            self.message = f"⚠ descriptions.json could not be saved: {e}"
+            self.message = _("⚠ descriptions.json could not be saved: {error}").format(error=e)
         self.redraw_later()
 
     def layout_patch(self, p, X, Y, X1) -> float:
@@ -371,37 +378,38 @@ class WeekPage(CanvasPage, tk.Frame):
             return 0
         if not pt and not sug:
             return 0
-        p.text(X, Y, "THIS PATCH", 10, "semi", fill=GOLD_HEX)
+        p.text(X, Y, _("THIS PATCH"), 10, "semi", fill=GOLD_HEX)
         offers = self.offers(self.game, sug)
         # right: Use suggestions (or up to date)
         bw = 0
         if offers:
-            label = "Use suggestions"
+            label = _("Use suggestions")
             bw = p.tw(label, 9, "semi") + 30
             b = (X1 - bw, Y + 18, X1, Y + 46)
             p.pill(b, YELLOW + (255,) if self.hover_key == "usesug" else YELLOW + (225,))
             p.text((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, label, 9, "semi", fill="#1c1a12", anchor="center")
             self.hits.append((b, lambda g=self.game: self.use_suggestions(g), "usesug"))
         lw = (X1 - X) - bw - 20
-        head = [f"Version {pt['name']}"] if pt else []
+        head = [_("Version {name}").format(name=pt["name"])] if pt else []
         head += [f"{k} {sug[k]}" for k in (d.get("counters") or {}) if sug.get(k)]
-        hl = self.fit("  ·  ".join(head) or "No patch dates", 13, "semi", lw - 130)
+        hl = self.fit("  ·  ".join(head) or _("No patch dates"), 13, "semi", lw - 130)
         p.text(X, Y + 20, hl, 13, "semi")
         if pt and pt.get("check"):
-            self.tag(p, X + p.tw(hl, 13, "semi") + 10, Y + 23, "guessed" if pt["guessed"] else "check the dates")
+            self.tag(p, X + p.tw(hl, 13, "semi") + 10, Y + 23, _("guessed") if pt["guessed"] else _("check the dates"))
         line = ""
         if pt:
             st, en = local(_srv(self.game, pt["start"])), local(_srv(self.game, pt["end"]))
-            line = f"since {st.split(' · ')[0]}  ·  {pt['next']} expected {en.split(' · ')[0]}"
+            line = _("since {start}  ·  {next} expected {end}").format(
+                start=st.split(" · ")[0], next=pt["next"], end=en.split(" · ")[0])
         named = [f"{k.capitalize()} {sug[k]}" for k in (d.get("values") or {}) if sug.get(k)]
         if named:
             line += ("  ·  " if line else "") + "  ·  ".join(named)
         p.text(X, Y + 46, self.fit(line, 9, "", lw), 9, fill=DIM)
         if offers:
-            yours = "  ·  ".join(f"{k} {a or '—'} → {b}" for k, (a, b, _) in offers.items())
-            p.text(X1, Y + 52, self.fit(f"yours: {yours}", 8, "", (X1 - X) * 0.45), 8, fill=GOLD_HEX, anchor="ne")
+            yours = "  ·  ".join(f"{k} {a or '—'} → {b}" for k, (a, b, _say) in offers.items())
+            p.text(X1, Y + 52, self.fit(_("yours: {values}").format(values=yours), 8, "", (X1 - X) * 0.45), 8, fill=GOLD_HEX, anchor="ne")
         else:
-            p.text(X1, Y + 22, self.fit("✓  your values match", 9, "", (X1 - X) * 0.4), 9, fill=FAINT, anchor="ne")
+            p.text(X1, Y + 22, self.fit(_("✓  your values match"), 9, "", (X1 - X) * 0.4), 9, fill=FAINT, anchor="ne")
         p.rect((X, Y + 70, X1, Y + 71), (255, 255, 255, 22))
         return 84
 
@@ -412,7 +420,7 @@ class WeekPage(CanvasPage, tk.Frame):
             return self.sheet.close_popup()
         self.sheet = None
         if saved:
-            self.message = "Calendar saved." + getattr(self, "startup_note", "")
+            self.message = _("Calendar saved.") + getattr(self, "startup_note", "")
         self.redraw_later()
 
     # ------------------------------------------------------------ drawing
@@ -475,8 +483,9 @@ class WeekPage(CanvasPage, tk.Frame):
                    fill=DIM if active else FAINT, anchor="n")
 
         x0 = 128
-        p.text(x0 + 2, 34, "This week", 30, "semi", fill="#2a1f66")
-        p.text(x0, 32, "This week", 30, "semi")
+        title = self.fit(mode_name("week"), 30, "semi", w - x0 - 40)
+        p.text(x0 + 2, 34, title, 30, "semi", fill="#2a1f66")
+        p.text(x0, 32, title, 30, "semi")
         g = games.get(self.game, {})
         contents = [c for c in g.get("contents", []) if isinstance(c, dict)]
         now = dt.datetime.now(dt.timezone.utc)
@@ -485,12 +494,13 @@ class WeekPage(CanvasPage, tk.Frame):
         for c in contents:
             rnd = round_of(c, g.get("utc_offset", 0), now)
             rows.append((c, rnd, posted(runs, c.get("preset", ""), rnd, now)))
-        n_done = sum(1 for _, rnd, run in rows if run)
+        n_done = sum(1 for _c, rnd, run in rows if run)
 
         band_w, band_h, by = 600, 36, 104
         p.paste(ribbon_band(p.K(band_w), p.K(band_h), p.K(90)), x0 - 10, by)
-        parts = [g.get("label") or self.game or "No games in calendar.json",
-                 f"{len(contents)} content{'s' if len(contents) != 1 else ''}", f"{n_done} done this round"]
+        parts = [g.get("label") or self.game or _("No games in calendar.json"),
+                 ngettext("{n} content", "{n} contents", len(contents)).format(n=len(contents)),
+                 _("{n} done this round").format(n=n_done)]
         p.text(x0 - 10 + band_w / 2, by + band_h / 2, self.fit("    ✦    ".join(parts), 11, "semi", band_w - 60), 11,
                "semi", anchor="center")
 
@@ -500,12 +510,13 @@ class WeekPage(CanvasPage, tk.Frame):
         off = float(g.get("utc_offset", 0) or 0)
         srv = now.astimezone(dt.timezone(dt.timedelta(hours=off)))
         Y += self.layout_patch(p, X, Y, X1)
-        p.text(X, Y, "EACH CONTENT", 10, "semi", fill=GOLD_HEX)
+        p.text(X, Y, _("EACH CONTENT"), 10, "semi", fill=GOLD_HEX)
         zone = f"UTC{'+' if off >= 0 else '−'}{abs(off):g}" if off else "UTC"
-        p.text(X1, Y, self.fit(f"server time {srv:%a %H:%M} ({zone})  ·  dates below in your time", 9, "",
+        p.text(X1, Y, self.fit(_("server time {time} ({zone})  ·  dates below in your time").format(
+            time=f"{weekday_short(srv.weekday())} {srv:%H:%M}", zone=zone), 9, "",
                                (X1 - X) - 160), 9, fill=FAINT, anchor="ne")
         if not contents:
-            p.text(X, Y + 34, "Nothing here yet: add the game's contents with Edit calendar.", 10, fill=DIM,
+            p.text(X, Y + 34, _("Nothing here yet: add the game's contents with Edit calendar."), 10, fill=DIM,
                    width=X1 - X, lines=2)
         W_ = X1 - X
         ca = W_ * 0.38
@@ -521,59 +532,62 @@ class WeekPage(CanvasPage, tk.Frame):
                 p.rect((X, y - 10, X1, y - 9), (255, 255, 255, 22))
             # column A: name, check tag, note
             name = c.get("label") or c.get("id") or "?"
-            tagw = p.tw("check the time", 8, "semi") + 16 if c.get("check") else 0
+            chk = _("check the time")
+            tagw = p.tw(chk, 8, "semi") + 16 if c.get("check") else 0
             label = self.fit(name, 13, "semi", ca - (tagw + 10 if tagw else 0))
             p.text(xa, y, label, 13, "semi")
             if tagw:
-                self.tag(p, xa + p.tw(label, 13, "semi") + 10, y + 3, "check the time")
-            sub = c.get("preset") or "no preset: nothing counts as posted"
-            p.text(xa, y + 28, self.fit(sub if not c.get("preset") else f"preset {sub}", 9, "", ca), 9, fill=FAINT)
+                self.tag(p, xa + p.tw(label, 13, "semi") + 10, y + 3, chk)
+            sub = _("preset {name}").format(name=c["preset"]) if c.get("preset") else \
+                _("no preset: nothing counts as posted")
+            p.text(xa, y + 28, self.fit(sub, 9, "", ca), 9, fill=FAINT)
             if c.get("note"):
                 p.text(xa, y + 46, c["note"], 9, fill=DIM, width=ca, lines=2)
             # column B: the countdown
             if rnd["unknown"]:
-                p.text(xb, y, "Round dates unknown", 12, "semi", fill=DIM)
-                link = "Set the date of the current round ›"
+                p.text(xb, y, self.fit(_("Round dates unknown"), 12, "semi", cb), 12, "semi", fill=DIM)
+                link = _("Set the date of the current round ›")
                 lt = self.fit(link, 9, "semi", cb)
                 p.text(xb, y + 28, lt, 9, "semi", fill=YELLOW_HEX)
                 self.hits.append(((xb - 4, y + 24, xb + p.tw(lt, 9, "semi") + 4, y + 46), self.open_sheet,
                                   f"date:{c.get('id', name)}"))
             elif rnd["error"]:
-                p.text(xb, y, "⚠ Can't read the time", 12, "semi", fill="#ff9f9f")
+                p.text(xb, y, self.fit(_("⚠ Can't read the time"), 12, "semi", cb), 12, "semi", fill="#ff9f9f")
                 p.text(xb, y + 28, rnd["error"], 9, fill=DIM, width=cb, lines=2)
             elif rnd["open"]:
-                p.text(xb, y + 1, "ends in", 9, fill=FAINT)
+                p.text(xb, y + 1, self.fit(_("ends in"), 9, "", cb), 9, fill=FAINT)
                 p.text(xb, y + 16, self.fit(left(rnd["end"] - now), 17, "semi", cb), 17, "semi")
                 p.text(xb, y + 50, self.fit(local(rnd["end"]), 9, "", cb), 9, fill=DIM)
             else:
-                p.text(xb, y + 1, "ended  ·  next opens in", 9, fill=FAINT)
+                p.text(xb, y + 1, self.fit(_("ended  ·  next opens in"), 9, "", cb), 9, fill=FAINT)
                 p.text(xb, y + 16, self.fit(left(rnd["next"] - now), 17, "semi", cb), 17, "semi", fill=DIM)
                 p.text(xb, y + 50, self.fit(local(rnd["next"]), 9, "", cb), 9, fill=DIM)
             # column C: posted this round? (closed between rounds: the round that just ended, dimmed)
             closed = not rnd["open"] and not rnd["unknown"] and not rnd["error"]
             if run:
-                head = "✓  Done last round" if closed else "✓  Done this round"
+                head = _("✓  Done last round") if closed else _("✓  Done this round")
                 p.text(xc, y + 1, self.fit(head, 12, "semi", cc), 12, "semi", fill=DIM if closed else GOLD_HEX)
-                title = run.get("title") or "(no title)"
+                title = run.get("title") or _("(no title)")
                 p.text(xc, y + 26, title, 9, fill=DIM if closed else WHITE, width=cc, lines=2)
-                extra = run.get("date", "") + ("  ·  on YouTube" if run.get("youtube") else "  ·  not uploaded")
+                extra = run.get("date", "") + ("  ·  " + _("on YouTube") if run.get("youtube") else "  ·  " + _("not uploaded"))
                 p.text(xc, y + 30 + p.text_h(title, 9, "", cc, lines=2), self.fit(extra, 8, "", cc), 8, fill=FAINT)
             elif rnd["start"]:
-                p.text(xc, y + 1, self.fit("Last round: not done" if closed else "Not yet", 12, "semi", cc), 12,
+                p.text(xc, y + 1, self.fit(_("Last round: not done") if closed else _("Not yet"), 12, "semi", cc), 12,
                        "semi", fill=DIM)
                 since = rnd["start"].astimezone()
-                p.text(xc, y + 26, f"No {c.get('preset') or 'video'} finished since {since:%a} {since.day} "
-                                   f"{since:%b}, {since:%H:%M} (Done step).", 9, fill=FAINT, width=cc, lines=2)
+                p.text(xc, y + 26, _("No {what} finished since {when} (Done step).").format(
+                    what=c.get("preset") or _("video"), when=f"{day_text(since)}, {since:%H:%M}"),
+                       9, fill=FAINT, width=cc, lines=2)
             else:
                 p.text(xc, y + 1, "–", 12, "semi", fill=FAINT)
-                p.text(xc, y + 26, "Known once the round's date is set.", 9, fill=FAINT, width=cc, lines=2)
+                p.text(xc, y + 26, _("Known once the round's date is set."), 9, fill=FAINT, width=cc, lines=2)
             y += rh
         if len(rows) > room:
-            p.text(X1, py1 - 12, f"{self.scroll + 1}–{min(len(rows), self.scroll + room)} of {len(rows)} "
-                                 "(mouse wheel)", 8, fill=FAINT, anchor="se")
+            p.text(X1, py1 - 12, _("{a}–{b} of {n} (mouse wheel)").format(
+                a=self.scroll + 1, b=min(len(rows), self.scroll + room), n=len(rows)), 8, fill=FAINT, anchor="se")
 
         # Edit calendar: a round pill, bottom right
-        label = "Edit calendar"
+        label = _("Edit calendar")
         bw = max(190, p.tw(label, 12, "semi") + 70)
         bx1, by1 = w - 36, h - 24
         box = (bx1 - bw, by1 - 58, bx1, by1)
@@ -585,7 +599,9 @@ class WeekPage(CanvasPage, tk.Frame):
         nb = (120, h - 122, min(box[0] - 20, max(420, w - 470)), h - 24)
         unconfirmed = sum(1 for c in contents if c.get("check"))
         self.notices(p, w, h, self.error or self.message or
-                     "Rounds from calendar.json, dates in your local time. ✓ = a video of the content's preset "
-                     "finished on the Done step inside the current round.", box=nb,
-                     extra=[f"{unconfirmed} time{'s are' if unconfirmed != 1 else ' is'} a guess (“check the "
-                            "time”): untick Check in Edit calendar once it's right." if unconfirmed else ""])
+                     _("Rounds from calendar.json, dates in your local time. ✓ = a video of the content's preset "
+                       "finished on the Done step inside the current round."), box=nb,
+                     extra=[ngettext("{n} time is a guess (“check the time”): untick Check in Edit calendar once "
+                                     "it's right.", "{n} times are a guess (“check the time”): untick Check in Edit "
+                                     "calendar once it's right.", unconfirmed).format(n=unconfirmed)
+                            if unconfirmed else ""])

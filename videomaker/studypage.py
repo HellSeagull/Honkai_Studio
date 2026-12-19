@@ -24,19 +24,20 @@ from PIL import Image, ImageColor, ImageDraw, ImageTk
 
 from studio import appearance as ap
 from studio.canvaspage import CanvasPage, ScrollDrag
-from studio.switcher import draw_switch
+from studio.i18n import _, N_, ngettext
+from studio.switcher import draw_switch, mode_name
 from studio.watch import watch
 
 from . import cleanup
 from . import phases as P
 from .engine import VIDEO_EXT, PresetBook, default_rules_path
 from studio.look import (DIM, FAINT, GOLD, GOLD_HEX, SIDE_W, SIDEBAR, UI, UI_SEMI, WHITE, YELLOW, YELLOW_HI,
-                          YELLOW_HEX, YELLOW_INK, Paint, backdrop, font_of, ribbon_band)
+                          YELLOW_HEX, YELLOW_INK, Paint, backdrop, fit_text, font_of, ribbon_band)
 from .pages.common import SIDE_COL
 from .launcher import Recordings
 from .tgpage import PANEL_TINT
 
-VIDEO_TYPES = [("Videos", " ".join(f"*{e}" for e in sorted(VIDEO_EXT))), ("All files", "*.*")]
+VIDEO_PATTERN = " ".join(f"*{e}" for e in sorted(VIDEO_EXT))
 SS = 3
 
 # timeline rows, in units from the top of the timeline box: (y, height)
@@ -57,17 +58,17 @@ SPEEDS = (1, 2, 4, 8)
 ROW_H = 26              # a line of the Parts list
 LIB_ROW = 40            # a line of the library list
 
-HELP = [("Click / drag the timeline", "move the playhead"),
-        ("← / →", "one step (Shift: 5 s) · Home / End"),
-        ("Space", "play / pause"),
-        ("1 – 9 · 0", "phase of the part under the playhead · 0 = ?"),
-        ("Ctrl + 1 – 9", "a new part with that phase, from here"),
-        ("S · Del", "split here · merge with the previous part"),
-        ("PgUp / PgDn", "previous / next cut"),
-        ("Drag a cut", "on the coloured band, to move it"),
-        ("Right-click", "a part (timeline or list): more"),
-        ("Wheel · Ctrl + wheel", "scroll · zoom the timeline"),
-        ("Ctrl + Z · Ctrl + S", "undo · save to library")]
+HELP = [(N_("Click / drag the timeline"), N_("move the playhead")),
+        (N_("← / →"), N_("one step (Shift: 5 s) · Home / End")),
+        (N_("Space"), N_("play / pause")),
+        (N_("1 – 9 · 0"), N_("phase of the part under the playhead · 0 = ?")),
+        (N_("Ctrl + 1 – 9"), N_("a new part with that phase, from here")),
+        (N_("S · Del"), N_("split here · merge with the previous part")),
+        (N_("PgUp / PgDn"), N_("previous / next cut")),
+        (N_("Drag a cut"), N_("on the coloured band, to move it")),
+        (N_("Right-click"), N_("a part (timeline or list): more")),
+        (N_("Wheel · Ctrl + wheel"), N_("scroll · zoom the timeline")),
+        (N_("Ctrl + Z · Ctrl + S"), N_("undo · save to library"))]
 
 G_OPEN, G_SEARCH, G_USE, G_COPY, G_LIB, G_KEYS = "", "", "", "", "", ""
 G_PLAY, G_PAUSE, G_SAVE, G_BACK, G_DEL = "", "", "", "", ""
@@ -120,7 +121,7 @@ class StudyPage(CanvasPage, tk.Frame):
         self.k = max(1.0, self.winfo_fpixels("1i") / 96)
         self.hits: list = []
         self.hover_key = None
-        self.message = "Open a recording to study, or open one from the Library."
+        self.message = _("Open a recording to study, or open one from the Library.")
         self._base = None
         self._job = None
         self.book: PresetBook | None = None
@@ -186,7 +187,7 @@ class StudyPage(CanvasPage, tk.Frame):
         self.cv.bind("<Button-3>", self.on_right)
         self.init_canvas_page()
         self.load_book(preset)
-        watch(self, default_rules_path(), lambda: self.load_book(self.preset, said="rules.json changed: read again."))
+        watch(self, default_rules_path(), lambda: self.load_book(self.preset, said=_("rules.json changed: read again.")))
         self.after(80, self.poll)
         if video:
             self.after(150, lambda: self.open_video(video))
@@ -219,7 +220,7 @@ class StudyPage(CanvasPage, tk.Frame):
         try:
             self.book = PresetBook(default_rules_path())
         except Exception as e:  # noqa: BLE001 - shown on the page
-            self.message = f"⚠ rules.json can't be read ({e}); fix it and it is read again."
+            self.message = _("⚠ rules.json can't be read ({error}); fix it and it is read again.").format(error=e)
             return self.redraw_later()
         self.presets = [n for n in self.book.names if P.phase_list(self.book.presets[n])] or list(self.book.names)
         if preset in self.presets:
@@ -259,8 +260,8 @@ class StudyPage(CanvasPage, tk.Frame):
         if self.busy or not self.confirm_discard():
             return
         start = str(Path(self.scan.video).parent) if self.scan else str(Path.home() / "Videos")
-        path = filedialog.askopenfilename(parent=self, filetypes=VIDEO_TYPES, initialdir=start,
-                                          title="Recording to study")
+        path = filedialog.askopenfilename(parent=self, filetypes=[(_("Videos"), VIDEO_PATTERN), (_("All files"), "*.*")], initialdir=start,
+                                          title=_("Recording to study"))
         if path:
             self.view = "study"
             self.open_video(path)
@@ -269,12 +270,12 @@ class StudyPage(CanvasPage, tk.Frame):
         if self.busy:
             return
         if not Path(path).exists():
-            self.message = f"⚠ File not found: {path}"
+            self.message = _("⚠ File not found: {path}").format(path=path)
             return self.redraw_later()
         self.stop_play()
         self.busy = True
         self.prog = 0.0
-        self.message = f"Opening {Path(path).name}…"
+        self.message = _("Opening {name}…").format(name=Path(path).name)
         self.redraw_later()
 
         def work():
@@ -282,7 +283,7 @@ class StudyPage(CanvasPage, tk.Frame):
                 s = P.scan(path, progress=lambda f, m: self.q.put(("p", f, m)))
                 self.q.put(("scanned", s))
             except Exception as e:  # noqa: BLE001 - shown to the user
-                self.q.put(("error", f"Could not scan {Path(path).name}: {e}"))
+                self.q.put(("error", _("Could not scan {name}: {error}").format(name=Path(path).name, error=e)))
         threading.Thread(target=work, daemon=True).start()
 
     def open_entry(self, e: P.Entry):
@@ -296,7 +297,7 @@ class StudyPage(CanvasPage, tk.Frame):
         try:
             s = P.Scan.load_npz(e.npz_path)
         except (OSError, ValueError, KeyError) as ex:
-            self.message = f"⚠ Can't read the library copy of {Path(e.video).name}: {ex}"
+            self.message = _("⚠ Can't read the library copy of {name}: {error}").format(name=Path(e.video).name, error=ex)
             return self.redraw_later()
         self._scanned(s)
 
@@ -324,8 +325,8 @@ class StudyPage(CanvasPage, tk.Frame):
         self.dirty = False
         self.prog = 0.0
         name = Path(s.video).name
-        self.message = (f"{name}: {P.fmt_time(s.duration)}, labels loaded from the library." if entry
-                        else f"{name}: {P.fmt_time(s.duration)}. Detecting…")
+        self.message = (_("{name}: {time}, labels loaded from the library.") if entry
+                        else _("{name}: {time}. Detecting…")).format(name=name, time=P.fmt_time(s.duration))
         self.redraw_later()
         self.run_detect(auto_apply=entry is None)
 
@@ -334,29 +335,29 @@ class StudyPage(CanvasPage, tk.Frame):
         if not self.scan or (self.busy and not auto_apply):
             return
         self.busy = True
-        s, preset, order = self.scan, self.preset, [n for n, _ in self.phase_defs]
-        self.message = "Detecting phases…"
+        s, preset, order = self.scan, self.preset, [n for n, _c in self.phase_defs]
+        self.message = _("Detecting phases…")
         self.redraw_later()
 
         def work():
             try:
                 self.q.put(("detected", P.detect(s, preset, order), auto_apply))
             except Exception as e:  # noqa: BLE001
-                self.q.put(("error", f"Detection failed: {e}"))
+                self.q.put(("error", _("Detection failed: {error}").format(error=e)))
         threading.Thread(target=work, daemon=True).start()
 
     def _detected(self, d: P.Detection, auto_apply: bool):
         self.det = d
         fresh = all(x.label == P.UNKNOWN for x in self.segs)
-        msg = d.note
+        msg = P.tr_note(d.note, _, ngettext)
         if auto_apply and fresh:
             self.segs = [P.Segment(x.start, x.end, x.label) for x in d.segments]
             self.dirty = d.probs is not None
             if d.probs is not None:
-                msg += "  Check the parts, fix them, then Save to library."
+                msg += "  " + _("Check the parts, fix them, then Save to library.")
         elif not fresh and d.probs is not None:
             pct = P.agreement(self.segs, d.segments, self.scan.n, self.scan.fps) * 100
-            msg += f"  It matches your labels on {pct:.0f}% of the video."
+            msg += "  " + _("It matches your labels on {pct}% of the video.").format(pct=f"{pct:.0f}")
         self.message = msg
         self.redraw_later()
 
@@ -463,20 +464,22 @@ class StudyPage(CanvasPage, tk.Frame):
             return
         known = [x for x in self.segs if x.label != P.UNKNOWN]
         if not known:
-            self.message = "Give at least one part a phase first (keys 1-9)."
+            self.message = _("Give at least one part a phase first (keys 1-9).")
             return self.redraw_later()
         unk = [x for x in self.segs if x.label == P.UNKNOWN]
         if unk and not messagebox.askyesno(
-                "Save to library", f"{len(unk)} part(s) are still '?' ({P.fmt_time(sum(x.length for x in unk))}). "
-                                   "They won't be learned from.\n\nSave anyway?", parent=self):
+                _("Save to library"), ngettext(
+                    "{n} part is still '?' ({time}). It won't be learned from.\n\nSave anyway?",
+                    "{n} parts are still '?' ({time}). They won't be learned from.\n\nSave anyway?",
+                    len(unk)).format(n=len(unk), time=P.fmt_time(sum(x.length for x in unk))), parent=self):
             return
         try:
             self.saved_entry = P.Library(self.preset).save(self.scan, self.segs)
         except OSError as e:
-            self.message = f"⚠ Not saved: {e}"
+            self.message = _("⚠ Not saved: {error}").format(error=e)
             return self.redraw_later()
         self.dirty = False
-        self.message = f"Saved to the {self.preset} library. Next videos are detected from it."
+        self.message = _("Saved to the {preset} library. Next videos are detected from it.").format(preset=self.preset)
         self.redraw_later()
 
     def copy_timecodes(self):
@@ -485,14 +488,14 @@ class StudyPage(CanvasPage, tk.Frame):
         txt = P.timecodes(self.segs)
         self.clipboard_clear()
         self.clipboard_append(txt)
-        self.message = "Copied (times in the recording): " + txt.replace("\n", " · ")
+        self.message = _("Copied (times in the recording): {times}").format(times=txt.replace("\n", " · "))
         self.redraw_later()
 
     def confirm_discard(self) -> bool:
         if not self.dirty or not self.scan:
             return True
-        r = messagebox.askyesnocancel("Phase Study", f"Save the phases of {Path(self.scan.video).name} "
-                                                     "to the library first?", parent=self)
+        r = messagebox.askyesnocancel(mode_name("study"), _("Save the phases of {name} to the library first?").format(
+            name=Path(self.scan.video).name), parent=self)
         if r is None:
             return False
         if r:
@@ -519,13 +522,15 @@ class StudyPage(CanvasPage, tk.Frame):
             self.redraw_later()
 
     def remove_entry(self, e: P.Entry):
-        if not messagebox.askyesno("Study library", f"Remove {Path(e.video).name} from the {self.preset} library? "
-                                                    "Detection stops learning from it.\n\nIts labels go to the "
-                                                    "Recycle Bin; the video itself is not touched.", parent=self):
+        if not messagebox.askyesno(_("Study library"), _(
+                "Remove {name} from the {preset} library? Detection stops learning from it.\n\nIts labels go to the "
+                "Recycle Bin; the video itself is not touched.").format(name=Path(e.video).name, preset=self.preset),
+                parent=self):
             return
         done, failed = cleanup.recycle([e.json_path, e.npz_path])
-        self.message = (f"⚠ Couldn't move {', '.join(f.name for f in failed)} to the Recycle Bin." if failed
-                        else f"{Path(e.video).name} removed from the library (Recycle Bin).")
+        self.message = (_("⚠ Couldn't move {files} to the Recycle Bin.").format(files=", ".join(f.name for f in failed))
+                        if failed else _("{name} removed from the library (Recycle Bin).").format(
+                            name=Path(e.video).name))
         self.lib_entries = P.Library(self.preset).entries()
         if self.saved_entry and self.saved_entry.id == e.id:
             self.saved_entry = None
@@ -536,7 +541,7 @@ class StudyPage(CanvasPage, tk.Frame):
             return
         self.checking = True
         self.prog = 0.0
-        preset, order = self.preset, [n for n, _ in self.phase_defs]
+        preset, order = self.preset, [n for n, _c in self.phase_defs]
         self.redraw_later()
 
         def work():
@@ -551,13 +556,13 @@ class StudyPage(CanvasPage, tk.Frame):
         self.checking = False
         self.prog = 0.0
         if isinstance(res, Exception):
-            self.message = f"⚠ Accuracy check failed: {res}"
+            self.message = _("⚠ Accuracy check failed: {error}").format(error=res)
         else:
             self.scores = {e.id: s for e, s in res}
             if res:
-                avg = sum(s for _, s in res) / len(res)
-                self.check_note = f"Average: {avg * 100:.0f}% of each video detected right."
-            self.message = "Accuracy check done."
+                avg = sum(sc for _e, sc in res) / len(res)
+                self.check_note = _("Average: {pct}% of each video detected right.").format(pct=f"{avg * 100:.0f}")
+            self.message = _("Accuracy check done.")
         self.redraw_later()
 
     # ================================================================== playhead / play
@@ -690,7 +695,7 @@ class StudyPage(CanvasPage, tk.Frame):
                 self._tl_drag = ("seek",)
                 self.seek(self.frame_at(self.t_of(lx)))
             return
-        fn, _ = self.hit(e)
+        fn, _key = self.hit(e)
         if fn:
             fn()
 
@@ -785,14 +790,14 @@ class StudyPage(CanvasPage, tk.Frame):
     def _seg_menu(self, i: int, t: float, x_root: int, y_root: int):
         m = tk.Menu(self, tearoff=0, bg="#231d4e", fg=WHITE, activebackground="#5a4ea0", activeforeground=WHITE,
                     bd=0, relief="flat", font=(UI, 10))
-        for n, (name, _) in enumerate(self.phase_defs[:9]):
+        for n, (name, _c) in enumerate(self.phase_defs[:9]):
             m.add_command(label=f"{n + 1}   {name}", command=lambda nm=name: self.label_seg(i, nm))
-        m.add_command(label=f"0   {P.UNKNOWN}  (not sure / don't learn)", command=lambda: self.label_seg(i, P.UNKNOWN))
+        m.add_command(label=f"0   {P.UNKNOWN}  " + _("(not sure / don't learn)"), command=lambda: self.label_seg(i, P.UNKNOWN))
         m.add_separator()
-        m.add_command(label="Split here   S", command=lambda: self.split_here(t))
-        m.add_command(label="Merge with previous   Del", command=lambda: self.merge_prev(i),
+        m.add_command(label=_("Split here") + "   S", command=lambda: self.split_here(t))
+        m.add_command(label=_("Merge with previous") + "   Del", command=lambda: self.merge_prev(i),
                       state="normal" if i > 0 else "disabled")
-        m.add_command(label="Merge with next", command=lambda: self.merge_next(i),
+        m.add_command(label=_("Merge with next"), command=lambda: self.merge_next(i),
                       state="normal" if i < len(self.segs) - 1 else "disabled")
         m.tk_popup(x_root, y_root)
 
@@ -948,11 +953,12 @@ class StudyPage(CanvasPage, tk.Frame):
             hot = self.hover_key == "back"
             p.circle(cx, cy, 48, (255, 255, 255, 40 if hot else 18))
             p.icon(cx, cy, G_BACK, 14, WHITE if hot else DIM)
-            p.text(cx, cy + 34, "Video\nMaker", 7, fill=FAINT, anchor="n")
+            p.text(cx, cy + 34, mode_name("video").replace(" ", "\n", 1), 7, fill=FAINT, anchor="n")
             self.hits.append(((cx - 30, cy - 30, cx + 30, cy + 52), self.go_back, "back"))
         x0 = 128
-        p.text(x0 + 2, 34, "Phase Study", 30, "semi", fill="#2a1f66")
-        p.text(x0, 32, "Phase Study", 30, "semi")
+        ttl = self.fit(mode_name("study"), 30, "semi", max(120, w - 36 - x0 - 330))
+        p.text(x0 + 2, 34, ttl, 30, "semi", fill="#2a1f66")
+        p.text(x0, 32, ttl, 30, "semi")
         # presets, top right
         gx = w - 36
         for name in reversed(self.presets):
@@ -970,8 +976,8 @@ class StudyPage(CanvasPage, tk.Frame):
         rx0 = w - 36 - SIDE_COL
         band_w, band_h, by = min(760, rx0 - 20 - (x0 - 10)), 36, 104
         p.paste(ribbon_band(p.K(band_w), p.K(band_h), p.K(90)), x0 - 10, by)
-        parts = ([Path(self.scan.video).name, P.fmt_time(self.scan.duration)] if self.scan else ["No recording"])
-        parts.append(P.Library(self.preset).summary() if self.preset else "no preset with phases")
+        parts = ([Path(self.scan.video).name, P.fmt_time(self.scan.duration)] if self.scan else [_("No recording")])
+        parts.append(P.tr_note(P.Library(self.preset).summary(), _, ngettext) if self.preset else _("no preset with phases"))
         text = "    ✦    ".join(parts)
         p.text(x0 - 10 + band_w / 2, by + band_h / 2, self.fit(text, 11, "semi", band_w - 60), 11, "semi",
                anchor="center")
@@ -991,19 +997,20 @@ class StudyPage(CanvasPage, tk.Frame):
         has = self.scan is not None and not self.busy
         tx = X
         for label, icon, fn, key, ready in (
-                ("Open video", G_OPEN, self.pick_video, "open", not self.busy),
-                ("Auto-detect", G_SEARCH, self.run_detect, "detect", has),
-                ("Use detected", G_USE, self.use_detected, "use", has and self.det is not None),
-                ("Copy timecodes", G_COPY, self.copy_timecodes, "copy", self.scan is not None)):
+                (_("Open video"), G_OPEN, self.pick_video, "open", not self.busy),
+                (_("Auto-detect"), G_SEARCH, self.run_detect, "detect", has),
+                (_("Use detected"), G_USE, self.use_detected, "use", has and self.det is not None),
+                (_("Copy timecodes"), G_COPY, self.copy_timecodes, "copy", self.scan is not None)):
             bw = self.bw(p, label, icon=True)
             if tx + bw > X1 - 230:
                 break
             self.button(p, (tx, y, tx + bw, y + 32), label, fn, key, ready, icon)
             tx += bw + 8
-        lw = self.bw(p, "Library", icon=True)
-        self.button(p, (X1 - lw, y, X1, y + 32), "Library", self.open_library, "library", True, G_LIB)
-        kw = self.bw(p, "Keys", icon=True)
-        self.button(p, (X1 - lw - 8 - kw, y, X1 - lw - 8, y + 32), "Keys", self.toggle_help, "keys",
+        lib_l, keys_l = _("Library"), _("Keys")
+        lw = self.bw(p, lib_l, icon=True)
+        self.button(p, (X1 - lw, y, X1, y + 32), lib_l, self.open_library, "library", True, G_LIB)
+        kw = self.bw(p, keys_l, icon=True)
+        self.button(p, (X1 - lw - 8 - kw, y, X1 - lw - 8, y + 32), keys_l, self.toggle_help, "keys",
                     self.scan is not None, G_KEYS)
         tl_y1 = py1 - 16
         tl_y0 = tl_y1 - TL_H
@@ -1013,15 +1020,16 @@ class StudyPage(CanvasPage, tk.Frame):
             cx, cy = (pv[0] + pv[2]) / 2, (pv[1] + tl_y1) / 2
             busy = self.busy
             p.icon(cx, cy - 30, G_OPEN, 30, FAINT)
-            p.text(cx, cy + 14, "Opening the recording…" if busy else "Open a recording", 14, "semi", fill=DIM,
-                   anchor="center")
+            p.text(cx, cy + 14, self.fit(_("Opening the recording…") if busy else _("Open a recording"), 14, "semi",
+                                         pv[2] - pv[0] - 20), 14, "semi", fill=DIM, anchor="center")
             if not busy:
-                p.text(cx, cy + 40, "or open a labelled one from the Library", 10, fill=FAINT, anchor="center")
+                p.text(cx, cy + 40, self.fit(_("or open a labelled one from the Library"), 10, "", pv[2] - pv[0] - 20),
+                       10, fill=FAINT, anchor="center")
                 self.hits.append(((cx - 160, cy - 60, cx + 160, cy + 30), self.pick_video, "open-big"))
             return
         self.pv_area = pv
         # transport: play, speed, zoom
-        pl = "Pause" if self.playing else "Play"
+        pl = _("Pause") if self.playing else _("Play")
         pw = self.bw(p, pl, 10, icon=True)
         hot = self.hover_key == "play"
         p.pill((X, tr_y, X + pw, tr_y + 32), (YELLOW_HI if hot else YELLOW) + (255,), False)
@@ -1029,8 +1037,9 @@ class StudyPage(CanvasPage, tk.Frame):
         p.text(X + pw / 2 + 9, tr_y + 16, pl, 10, "semi", fill=YELLOW_INK, anchor="center")
         self.hits.append(((X, tr_y, X + pw, tr_y + 32), self.toggle_play, "play"))
         sx = X + pw + 16
-        p.text(sx, tr_y + 16, "Speed", 9, fill=DIM, anchor="w")
-        sx += p.tw("Speed", 9) + 8
+        speed_l = _("Speed")
+        p.text(sx, tr_y + 16, speed_l, 9, fill=DIM, anchor="w")
+        sx += p.tw(speed_l, 9) + 8
         for s in SPEEDS:
             label = f"{s}×"
             bw = p.tw(label, 9, "semi") + 20
@@ -1042,13 +1051,14 @@ class StudyPage(CanvasPage, tk.Frame):
                 self.hits.append((b, lambda s=s: self.set_speed(s), f"sp:{s}"))
             sx += bw + 4
         zx = X1
-        for label, fn, key in (("Fit", self.zoom_fit, "zfit"), ("+", lambda: self.zoom(1.6), "zin"),
+        for label, fn, key in ((_("Fit"), self.zoom_fit, "zfit"), ("+", lambda: self.zoom(1.6), "zin"),
                                ("−", lambda: self.zoom(1 / 1.6), "zout")):
             bw = max(32, p.tw(label, 10, "semi") + 22)
             self.button(p, (zx - bw, tr_y, zx, tr_y + 32), label, fn, key, True, size=10)
             zx -= bw + 6
-        if zx - p.tw("Zoom", 9) > sx + 10:
-            p.text(zx - 2, tr_y + 16, "Zoom", 9, fill=DIM, anchor="e")
+        zoom_l = _("Zoom")
+        if zx - p.tw(zoom_l, 9) > sx + 10:
+            p.text(zx - 2, tr_y + 16, zoom_l, 9, fill=DIM, anchor="e")
         # timeline: a darker well
         self.tl_box = (X, tl_y0, X1, tl_y1)
         p.glass((X - 8, tl_y0 - 8, X1 + 8, tl_y1 + 6), 14, tint=(10, 8, 30, 110))
@@ -1063,25 +1073,27 @@ class StudyPage(CanvasPage, tk.Frame):
         p.glass(box, 20, tint=PANEL_TINT)
         X, X1 = px0 + 24, px1 - 24
         y = py0 + 20
-        bw = self.bw(p, "Back", icon=True)
-        self.button(p, (X1 - bw, y, X1, y + 32), "Back", self.close_library, "lib-back", True, G_BACK)
-        cw = self.bw(p, "Check accuracy", icon=True)
+        back_l = _("Back")
+        bw = self.bw(p, back_l, icon=True)
+        self.button(p, (X1 - bw, y, X1, y + 32), back_l, self.close_library, "lib-back", True, G_BACK)
+        check_l = _("Checking…") if self.checking else _("Check accuracy")
+        cw = max(self.bw(p, _("Check accuracy"), icon=True), self.bw(p, check_l, icon=True))
         ready = len(self.lib_entries) >= 2 and not self.checking
-        self.button(p, (X1 - bw - 8 - cw, y, X1 - bw - 8, y + 32), "Checking…" if self.checking else "Check accuracy",
+        self.button(p, (X1 - bw - 8 - cw, y, X1 - bw - 8, y + 32), check_l,
                     self.check_accuracy, "check", ready, G_SEARCH)
-        p.text(X, y + 16, self.fit(f"{self.preset} library", 14, "semi", X1 - bw - cw - 30 - X), 14, "semi",
+        p.text(X, y + 16, self.fit(_("{preset} library").format(preset=self.preset), 14, "semi", X1 - bw - cw - 30 - X), 14, "semi",
                anchor="w")
         y += 44
-        note = self.check_note or ("Check accuracy: each video is detected from the others and compared with its "
-                                   "labels." if len(self.lib_entries) >= 2 else
-                                   "Accuracy can be checked once 2 videos are labelled.")
+        note = self.check_note or (_("Check accuracy: each video is detected from the others and compared with its "
+                                     "labels.") if len(self.lib_entries) >= 2 else
+                                   _("Accuracy can be checked once 2 videos are labelled."))
         p.text(X, y, note, 9, fill=DIM, width=X1 - X, lines=1)
         y += 26
-        cols = [("Video", 0.0), ("Length", 0.36), ("Phases", 0.45), ("Saved", 0.75), ("Right", 0.89)]
+        cols = [(_("Video"), 0.0), (_("Length"), 0.36), (_("Phases"), 0.45), (_("Saved"), 0.75), (_("Correct"), 0.89)]
         span = X1 - X - 40
-        cx = [X + 12 + f * span for _, f in cols] + [X1 - 40]
-        for (name, _), x in zip(cols, cx):
-            p.text(x, y, name, 9, "semi", fill=FAINT)
+        cx = [X + 12 + f * span for _n, f in cols] + [X1 - 40]
+        for j, ((name, _f), x) in enumerate(zip(cols, cx)):
+            p.text(x, y, self.fit(name, 9, "semi", cx[j + 1] - x - 8), 9, "semi", fill=FAINT)
         y += 22
         p.rect((X, y - 4, X1, y - 3), (255, 255, 255, 30))
         rows_vis = max(1, int((py1 - 16 - y) // LIB_ROW))
@@ -1089,8 +1101,8 @@ class StudyPage(CanvasPage, tk.Frame):
         self.lib_max = max(0, len(es) - rows_vis)
         self.lib_scroll = min(self.lib_scroll, self.lib_max)
         if not es:
-            p.text(X + 12, y + 10, "Nothing saved yet: open a recording, label its phases (keys 1-9) and Save to "
-                                   "library.", 10, fill=FAINT, width=X1 - X - 24, lines=2)
+            p.text(X + 12, y + 10, _("Nothing saved yet: open a recording, label its phases (keys 1-9) and Save to "
+                                     "library."), 10, fill=FAINT, width=X1 - X - 24, lines=2)
         cur = self.scan.vid if self.scan else None
         for i, e in enumerate(es[self.lib_scroll:self.lib_scroll + rows_vis]):
             ry = y + i * LIB_ROW
@@ -1103,7 +1115,7 @@ class StudyPage(CanvasPage, tk.Frame):
                 if s.label != P.UNKNOWN and (not names or names[-1] != s.label):
                     names.append(s.label)
             moved = not Path(e.video).exists()
-            cells = [(Path(e.video).name + ("  (moved)" if moved else ""), "semi", WHITE),
+            cells = [(Path(e.video).name + ("  " + _("(moved)") if moved else ""), "semi", WHITE),
                      (P.fmt_time(e.duration), "", DIM), (" → ".join(names), "", DIM), (str(e.saved), "", FAINT)]
             sc = self.scores.get(e.id)
             cells.append((f"{sc * 100:.0f}%" if sc is not None else "", "semi", GOLD_HEX))
@@ -1134,17 +1146,17 @@ class StudyPage(CanvasPage, tk.Frame):
         rows = len(defs) + 1
         ph = (sx0, sy0, sx1, sy0 + 52 + rows * 30 + 8)
         p.glass(ph, 16, tint=PANEL_TINT)
-        p.text(sx0 + 22, sy0 + 12, "Phases", 12, "semi")
+        p.text(sx0 + 22, sy0 + 12, _("Phases"), 12, "semi")
         p.rect((sx0 + 23, sy0 + 39, sx0 + 41, sy0 + 42), YELLOW + (255,))
-        p.text(sx1 - 20, sy0 + 22, "key = phase here", 8, fill=FAINT, anchor="e")
+        p.text(sx1 - 20, sy0 + 22, self.fit(_("key = phase here"), 8, "", (sx1 - sx0) - 110), 8, fill=FAINT, anchor="e")
         if not defs:
-            p.text(sx0 + 22, sy0 + 52, 'This preset has no "phases" in rules.json.', 9, fill=DIM,
+            p.text(sx0 + 22, sy0 + 52, _('This preset has no "phases" in rules.json.'), 9, fill=DIM,
                    width=sx1 - sx0 - 44, lines=2)
         cur = self.segs[self.seg_at(self.t)].label if self.scan and self.segs else None
         ry = sy0 + 50
         for n, (name, col) in enumerate(list(defs) + [(P.UNKNOWN, P.UNKNOWN_COLOR)]):
             key_txt = str(n + 1) if name != P.UNKNOWN else "0"
-            label = name if name != P.UNKNOWN else "?   not sure / don't learn"
+            label = name if name != P.UNKNOWN else "?   " + _("not sure / don't learn")
             row = (sx0 + 12, ry, sx1 - 12, ry + 28)
             if name == cur:
                 p.pill(row, (255, 255, 255, 34))
@@ -1173,7 +1185,7 @@ class StudyPage(CanvasPage, tk.Frame):
         p.pill(sb, color, ink_circle=True)
         bh = sb[3] - sb[1]
         p.icon(sb[0] + bh / 2 + bh * 0.12, sb[1] + bh / 2, G_SAVE, 13, YELLOW_HEX if ready else "#8a84a8")
-        label = "Save to library" + ("  •" if self.dirty else "")
+        label = self.fit(_("Save to library") + ("  •" if self.dirty else ""), 15, "semi", sb[2] - sb[0] - bh - 20)
         p.text(sb[0] + bh + (sb[2] - sb[0] - bh) / 2 - 6, sb[1] + bh / 2, label, 15, "semi",
                fill=YELLOW_INK if ready else "#3b3656", anchor="center")
         if ready:
@@ -1183,15 +1195,17 @@ class StudyPage(CanvasPage, tk.Frame):
         x0, y0, x1, y1 = box
         self.parts_box = box
         p.glass(box, 16, tint=PANEL_TINT)
-        p.text(x0 + 22, y0 + 12, "Parts", 12, "semi")
+        p.text(x0 + 22, y0 + 12, _("Parts"), 12, "semi")
         p.rect((x0 + 23, y0 + 39, x0 + 41, y0 + 42), YELLOW + (255,))
         if self.scan:
-            p.text(x1 - 20, y0 + 22, f"{len(self.segs)} · right-click: more", 8, fill=FAINT, anchor="e")
+            p.text(x1 - 20, y0 + 22, self.fit(_("{n} · right-click: more").format(n=len(self.segs)), 8, "", x1 - x0 - 110), 8,
+                   fill=FAINT, anchor="e")
         X, X1 = x0 + 14, x1 - 16
         cols = [X + 14, X + 78, X + 142, X + 200]
         y = y0 + 50
-        for cx, name in zip(cols, ("Start", "End", "Length", "Phase")):
-            p.text(cx, y, name, 8, "semi", fill=FAINT)
+        for j, (cx, name) in enumerate(zip(cols, (_("From"), _("To"), _("Length"), _("Phase")))):
+            wj = (cols[j + 1] - cx - 4) if j < 3 else (X1 - cx)
+            p.text(cx, y, self.fit(name, 8, "semi", wj), 8, "semi", fill=FAINT)
         y += 18
         rows_vis = max(1, int((y1 - 10 - y) // ROW_H))
         n = len(self.segs) if self.scan else 0
@@ -1205,7 +1219,7 @@ class StudyPage(CanvasPage, tk.Frame):
         self._shown_seg = cur
         self.parts_scroll = max(0, min(self.parts_max, self.parts_scroll))
         if not n:
-            p.text(X + 8, y + 4, "Open a recording: its parts show here.", 9, fill=FAINT, width=X1 - X - 16, lines=2)
+            p.text(X + 8, y + 4, _("Open a recording: its parts show here."), 9, fill=FAINT, width=X1 - X - 16, lines=2)
         for r, i in enumerate(range(self.parts_scroll, min(n, self.parts_scroll + rows_vis))):
             s = self.segs[i]
             ry = y + r * ROW_H
@@ -1294,7 +1308,8 @@ class StudyPage(CanvasPage, tk.Frame):
         else:
             fx0, fy0, fw, fh = 0, 0, W, H
             img.alpha_composite(_chip(W, H, round(12 * k), (0, 0, 0, 120)))
-            texts.append((W / 2, H / 2, "(no picture: the video moved or was not scanned)", (UI, 10), DIM, "center"))
+            texts.append((W / 2, H / 2, fit_text(_("(no picture: the video moved or was not scanned)"), 10, "", W - 20),
+                          (UI, 10), DIM, "center"))
         pad, gap = round(10 * k), round(6 * k)
 
         def chip(x, y, text, size, weight, fill, bg, anchor_bottom=False):
@@ -1302,6 +1317,8 @@ class StudyPage(CanvasPage, tk.Frame):
             tw, th = f.measure(text), f.metrics("linespace")
             cw, ch = tw + 2 * pad, th + round(8 * k)
             cw = min(cw, fw - 2 * gap)
+            if tw + 2 * pad > cw:
+                text = fit_text(text, size, weight, cw - 2 * pad)
             yy = y - ch if anchor_bottom else y
             img.alpha_composite(_chip(max(4, cw), ch, round(8 * k), bg), (x, yy))
             texts.append((x + pad, yy + ch / 2, text, (UI_SEMI if weight == "semi" else UI, size), fill, "w"))
@@ -1327,39 +1344,47 @@ class StudyPage(CanvasPage, tk.Frame):
         dots = s.dots[self.pos] if s.dots is not None else None
         if dots is not None and dots[0] > 0:
             red, allk = int(dots[0]), int(dots[1])
-            txt = "Boss dots " + "●" * red + "○" * max(0, allk - red)
+            dots_txt = "●" * red + "○" * max(0, allk - red)
             if self._dot_total and allk == self._dot_total:
-                txt += f"  → Phase {self._dot_total - red + 1} of {self._dot_total}"
+                txt = _("Boss dots {dots}  → Phase {n} of {total}").format(
+                    dots=dots_txt, n=self._dot_total - red + 1, total=self._dot_total)
+            else:
+                txt = _("Boss dots {dots}").format(dots=dots_txt)
             cy = chip(cx, cy, txt, 9, "semi", "#ff8b8b", dark) + gap
         stage = s.stage[self.pos] if s.stage is not None else None
         if stage is not None and stage[1] > 0:
             cur, tot = int(stage[0]), int(stage[1])
-            txt = f"Stage {cur}/{tot}" + ("  → Mobs" if cur < tot else "  → boss" if tot > 1 else "")
+            txt = (_("Stage {cur}/{tot}  → Mobs") if cur < tot else _("Stage {cur}/{tot}  → boss") if tot > 1
+                   else _("Stage {cur}/{tot}")).format(cur=cur, tot=tot)
             cy = chip(cx, cy, txt, 9, "semi", "#3fd0d4", dark) + gap
         if self.det and self.det.probs is not None:
             i = min(self.pos, len(self.det.probs) - 1)
             pr = sorted(zip(self.det.probs[i], self.det.labels), reverse=True)[:3]
             guess = "   ".join(f"{lab} {pv * 100:.0f}%" for pv, lab in pr if pv > 0.05)
             if guess:
-                chip(cx, bottom - gap - round(4 * k), "Looks like:  " + guess, 9, "", DIM, dark, anchor_bottom=True)
+                chip(cx, bottom - gap - round(4 * k), _("Looks like:  {guess}").format(guess=guess), 9, "", DIM, dark, anchor_bottom=True)
 
     def _help(self, img, texts, fx0, fy0, fw, fh):
         k = self.k
         img.alpha_composite(_chip(fw, fh, round(12 * k), (8, 6, 26, 225)), (fx0, fy0))
         lh = font_of(10).metrics("linespace") + round(5 * k)
-        kw = max(font_of(10, "semi").measure(a) for a, _ in HELP) + round(18 * k)
-        total = kw + max(font_of(10).measure(b) for _, b in HELP)
+        help_rows = [(_(a), _(b)) for a, b in HELP]
+        room = fw - 2 * round(16 * k)
+        kw = min(max(font_of(10, "semi").measure(a) for a, _b in help_rows) + round(18 * k), room // 2)
+        total = kw + max(font_of(10).measure(b) for _a, b in help_rows)
         hx = fx0 + max(round(16 * k), (fw - total) // 2)
-        hy = fy0 + max(round(12 * k), (fh - lh * (len(HELP) + 2)) // 2)
-        texts.append((hx, hy, "Keys", (UI_SEMI, 13), WHITE, "nw"))
+        hy = fy0 + max(round(12 * k), (fh - lh * (len(help_rows) + 2)) // 2)
+        texts.append((hx, hy, fit_text(_("Keys"), 13, "semi", room - round(150 * k)), (UI_SEMI, 13), WHITE, "nw"))
         hy += lh * 2
-        for a, b in HELP:
+        for a, b in help_rows:
             if hy + lh > fy0 + fh:
                 break
-            texts.append((hx, hy, a, (UI_SEMI, 10), GOLD_HEX, "nw"))
-            texts.append((hx + kw, hy, b, (UI, 10), DIM, "nw"))
+            texts.append((hx, hy, fit_text(a, 10, "semi", kw - round(8 * k)), (UI_SEMI, 10), GOLD_HEX, "nw"))
+            texts.append((hx + kw, hy, fit_text(b, 10, "", max(round(40 * k), fx0 + fw - round(16 * k) - hx - kw)),
+                          (UI, 10), DIM, "nw"))
             hy += lh
-        texts.append((fx0 + fw - round(14 * k), fy0 + round(12 * k), "Esc / Keys: close", (UI, 8), FAINT, "ne"))
+        texts.append((fx0 + fw - round(14 * k), fy0 + round(12 * k),
+                      fit_text(_("Esc / Keys: close"), 8, "", round(140 * k)), (UI, 8), FAINT, "ne"))
 
     def _show_preview(self, img, texts, x0, y0):
         cv = self.cv
@@ -1473,8 +1498,10 @@ class StudyPage(CanvasPage, tk.Frame):
                     ys = K(y + h) - np.asarray(vals, float)[idx] * K(h)
                     d.line(list(zip(cols.tolist(), ys.tolist())), fill=col, width=max(1, K(1)))
         # captions (left edge)
-        texts.append((K(4), K(CAP1), "Your phases  ·  what detection found under them", (UI_SEMI, 8), GOLD_HEX, "sw"))
-        texts.append((K(4), K(CAP2), "HUD on screen (white)  ·  boss bar (gold)", (UI, 8), FAINT, "sw"))
+        texts.append((K(4), K(CAP1), fit_text(_("Your phases  ·  what detection found under them"), 8, "semi", W - K(8)),
+                      (UI_SEMI, 8), GOLD_HEX, "sw"))
+        texts.append((K(4), K(CAP2), fit_text(_("HUD on screen (white)  ·  boss bar (gold)"), 8, "", W - K(8)),
+                      (UI, 8), FAINT, "sw"))
         # scroll bar when zoomed in
         if not self.fitted and dur > 0:
             y, h = SB

@@ -519,6 +519,41 @@ class Renderer:
         return out, bool(fills), length
 
 
+def N_(text: str) -> str:                       # marks a text for studio/i18n (the engine and the CLI say English)
+    return text
+
+
+_MESSAGES = [
+    (r"\[(?P<i>\d+)/(?P<n>\d+)\] (?P<section>\w+): (?P<name>.+)", N_("[{i}/{n}] {section}: {name}")),
+    (r"Joining clips", N_("Joining clips")),
+    (r"Writing output", N_("Writing output")),
+    (r"Preparing music", N_("Preparing music")),
+    (r"Mixing sound", N_("Mixing sound")),
+    (r"Mixing sound and music", N_("Mixing sound and music")),
+    (r"No NVIDIA AV1 encoder found: using x264 instead\.?", N_("No NVIDIA AV1 encoder found: using x264 instead")),
+    (r"Done: (?P<out>.+)  \((?P<s>[\d.]+)s\)", N_("Done: {out}  ({s}s)")),
+    (r"Nothing to render: add at least one video\.", N_("Nothing to render: add at least one video.")),
+    (r"No music left to play \(check the repeat settings\)\.", N_("No music left to play (check the repeat settings).")),
+    (r"ffmpeg not found\. Install it or run: pip install imageio-ffmpeg",
+     N_("ffmpeg not found. Install it or run: pip install imageio-ffmpeg")),
+    (r"Cannot read the length of (?P<path>.+)", N_("Cannot read the length of {path}")),
+]
+
+
+def tr_message(text: str, tr) -> str:
+    """A progress line or an error of the Renderer through the translator tr (studio.i18n._); the rest (ffmpeg's own
+    output, a file name) stays as it is. The section word in "[3/9] content: x.mp4" is a name and stays."""
+    text = str(text)
+    m = re.fullmatch(r"ffmpeg failed while: (?P<what>[^\n]*)\n\n(?P<tail>.*)", text, re.S)
+    if m:
+        return tr(N_("ffmpeg failed while: {what}")).format(what=tr_message(m.group("what"), tr)) + "\n\n" + m.group("tail")
+    for rx, tpl in _MESSAGES:
+        m = re.fullmatch(rx, text)
+        if m:
+            return tr(tpl).format(**m.groupdict())
+    return text
+
+
 VIDEO_EXT = {".mkv", ".mp4", ".mov", ".avi", ".webm", ".m4v", ".ts", ".flv"}
 AUDIO_EXT = {".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aac"}
 

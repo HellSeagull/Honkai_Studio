@@ -12,6 +12,7 @@ import tkinter as tk
 from PIL import Image, ImageDraw
 
 from studio.canvaspage import CanvasPage
+from studio.i18n import _, ngettext
 from studio.look import (SIDE_W, SIDEBAR, DIM, FAINT, GOLD, GOLD_HEX, WHITE, Paint, backdrop, ribbon_band)
 from studio.switcher import draw_switch
 from studio import appearance as ap
@@ -117,7 +118,7 @@ class HistoryPage(CanvasPage, tk.Frame):
         return None, None
 
     def on_click(self, e):
-        fn, _ = self.hit(e)
+        fn, _key = self.hit(e)
         if fn:
             fn()
 
@@ -184,53 +185,58 @@ class HistoryPage(CanvasPage, tk.Frame):
                    fill=DIM if active else FAINT, anchor="n")
 
         x0 = 128
-        p.text(x0 + 2, 34, "Score History", 30, "semi", fill="#2a1f66")
-        p.text(x0, 32, "Score History", 30, "semi")
+        title = self.fit(_("Score History"), 30, "semi", w - x0 - 40)
+        p.text(x0 + 2, 34, title, 30, "semi", fill="#2a1f66")
+        p.text(x0, 32, title, 30, "semi")
         mine = [r for r in runs if r.get("preset") == self.preset]
         bosses = history.by_boss(self.preset) if self.preset else {}
         band_w, band_h, by = 600, 36, 104
         p.paste(ribbon_band(p.K(band_w), p.K(band_h), p.K(90)), x0 - 10, by)
-        parts = [PRESET_NAMES.get(self.preset, self.preset.title()) or "No runs yet",
-                 f"{len(mine)} video{'s' if len(mine) != 1 else ''}", f"{len(bosses)} boss{'es' if len(bosses) != 1 else ''}"]
-        p.text(x0 - 10 + band_w / 2, by + band_h / 2, "    ✦    ".join(parts), 11, "semi", anchor="center")
+        parts = [PRESET_NAMES.get(self.preset, self.preset.title()) or _("No runs yet"),
+                 ngettext("{n} video", "{n} videos", len(mine)).format(n=len(mine)),
+                 ngettext("{n} boss", "{n} bosses", len(bosses)).format(n=len(bosses))]
+        p.text(x0 - 10 + band_w / 2, by + band_h / 2,
+               self.fit("    ✦    ".join(parts), 11, "semi", band_w - 24), 11, "semi", anchor="center")
 
         side = 340
         px0, py0, px1, py1 = 120, 160, w - 36 - side - 16, h - 140
         p.glass((px0, py0, px1, py1), 20, tint=PANEL_TINT)
         X, Y, X1 = px0 + 28, py0 + 22, px1 - 28
-        p.text(X, Y, "EACH BOSS", 10, "semi", fill=GOLD_HEX)
+        p.text(X, Y, self.fit(_("EACH BOSS"), 10, "semi", X1 - X), 10, "semi", fill=GOLD_HEX)
         if not bosses:
-            p.text(X, Y + 34, "Nothing here yet. Each video you finish on the Done page (“It's done”) adds its scores.",
+            p.text(X, Y + 34, _("Nothing here yet. Each video you finish on the Done page (“It's done”) adds its scores."),
                    10, fill=DIM, width=X1 - X, lines=3)
         cw = max(120, min(320, (X1 - X) * 0.4))
         rh = 64
         y = Y + 34
-        order = sorted(bosses.items(), key=lambda kv: max(d for d, _ in kv[1]), reverse=True)
+        order = sorted(bosses.items(), key=lambda kv: max(d for d, _x in kv[1]), reverse=True)
         room = max(1, int((py1 - 16 - y) // rh))
         self.scroll = min(self.scroll, max(0, len(order) - room))
         for i, (boss, pts) in enumerate(order[self.scroll:self.scroll + room]):
-            vals = [s for _, s in pts]
+            vals = [s for _x, s in pts]
             best, last = max(vals), vals[-1]
             if i:
                 p.rect((X, y - 6, X1, y - 5), (255, 255, 255, 22))
             tw = X1 - X - cw - 24
             p.text(X, y + 4, self.fit(boss, 12, "semi", tw), 12, "semi")
-            p.text(X, y + 28, self.fit(f"best {fmt(best)}  ·  last {fmt(last)}  ·  {len(vals)} run"
-                                       f"{'s' if len(vals) != 1 else ''}", 9, "", tw), 9, fill=DIM)
+            p.text(X, y + 28, self.fit(_("best {best}  ·  last {last}  ·  {runs}").format(
+                best=fmt(best), last=fmt(last), runs=ngettext("{n} run", "{n} runs", len(vals)).format(n=len(vals))),
+                9, "", tw), 9, fill=DIM)
             key = (boss, tuple(vals), p.K(cw), p.K(rh - 14))
             if key not in self._sparks:
                 self._sparks[key] = spark(p.K(cw), p.K(rh - 14), vals, best)
             p.composite(self._sparks[key], p.K(X1 - cw), p.K(y))
             y += rh
         if len(order) > room:
-            p.text(X1, py1 - 12, f"{self.scroll + 1}–{min(len(order), self.scroll + room)} of {len(order)} "
-                                 "(mouse wheel)", 8, fill=FAINT, anchor="se")
+            p.text(X1, py1 - 12, self.fit(_("{a}–{b} of {total} (mouse wheel)").format(
+                a=self.scroll + 1, b=min(len(order), self.scroll + room), total=len(order)), 8, "", X1 - X), 8,
+                fill=FAINT, anchor="se")
 
         sx0, sx1 = px1 + 16, w - 36
         p.glass((sx0, py0, sx1, py1), 20, tint=PANEL_TINT)
         X, X1 = sx0 + 22, sx1 - 22
         y = py0 + 22
-        p.text(X, y, "LATEST VIDEOS", 10, "semi", fill=GOLD_HEX)
+        p.text(X, y, self.fit(_("LATEST VIDEOS"), 10, "semi", X1 - X), 10, "semi", fill=GOLD_HEX)
         y += 32
         for r in sorted(mine, key=lambda r: r.get("date", ""), reverse=True):
             th = p.text_h(r.get("title", ""), 10, "semi", X1 - X, lines=2)
@@ -238,10 +244,12 @@ class HistoryPage(CanvasPage, tk.Frame):
                 break
             p.text(X, y, r.get("title", ""), 10, "semi", width=X1 - X, lines=2)
             y += th + 4
-            what = (f"{r['cycles']} cycle{'s' if r['cycles'] != 1 else ''}" if r.get("cycles") is not None
-                    else f"total {fmt(r.get('total'))}")
-            p.text(X, y, self.fit(f"{r.get('date', '')}  ·  {what}" + ("  ·  on YouTube" if r.get("youtube") else ""),
-                                  9, "", X1 - X), 9, fill=DIM)
+            what = (ngettext("{n} cycle", "{n} cycles", r["cycles"]).format(n=r["cycles"])
+                    if r.get("cycles") is not None else _("total {n}").format(n=fmt(r.get("total"))))
+            line = f"{r.get('date', '')}  ·  {what}"
+            if r.get("youtube"):
+                line += "  ·  " + _("on YouTube")
+            p.text(X, y, self.fit(line, 9, "", X1 - X), 9, fill=DIM)
             y += 26
-        self.notices(p, w, h, self.message or "Scores of every video finished on the Done page (history.json). "
-                                              "Gold dot: the best.")
+        self.notices(p, w, h, self.message or _("Scores of every video finished on the Done page (history.json). "
+                                                            "Gold dot: the best."))

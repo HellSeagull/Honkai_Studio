@@ -9,6 +9,7 @@ from tkinter import filedialog
 
 from PIL import Image
 
+from studio.i18n import _, N_, ngettext
 from ..engine import AUDIO_EXT
 from ..engine import loops_in, per_clip_slots, probe
 from ..rules import MUSIC_DURING, SECTIONS, during_sections, parse_repeat
@@ -22,14 +23,14 @@ class MusicPage:
     # ================================================================ Music page
     TRACK_COLORS = [(255, 180, 90), (120, 220, 170), (255, 130, 200), (150, 170, 255), (240, 230, 120)]
     SOUND = [  # group, [(key, label, kind, hint)]
-        ("VOLUME", [("music_volume", "Music volume", "num", "0 - 1"), ("clip_volume", "Clip sound", "num", "0 - 1")]),
-        ("MUSIC", [("music_during", "Plays during", "during", ""), ("music_loop", "Loop the music", "bool", ""),
-                   ("music_per_clip", "One track per clip", "bool", ""),
-                   ("music_fade_in", "Fade in", "num", "s"), ("music_fade_out", "Fade out", "num", "s")]),
-        ("DUCKING  (music dips under the clips' sound)",
-         [("duck", "Duck under clips", "bool", ""), ("duck_threshold_db", "Threshold", "num", "dB"),
-          ("duck_ratio", "Ratio", "num", ""), ("duck_release_ms", "Release", "num", "ms")]),
-        ("LOUDNESS", [("loudness_lufs", "Target", "num", "LUFS, 0 = off")]),
+        (N_("VOLUME"), [("music_volume", N_("Music volume"), "num", "0 - 1"), ("clip_volume", N_("Clip sound"), "num", "0 - 1")]),
+        (N_("MUSIC"), [("music_during", N_("Plays during"), "during", ""), ("music_loop", N_("Loop the music"), "bool", ""),
+                       ("music_per_clip", N_("One track per clip"), "bool", ""),
+                       ("music_fade_in", N_("Fade in"), "num", "s"), ("music_fade_out", N_("Fade out"), "num", "s")]),
+        (N_("DUCKING  (music dips under the clips' sound)"),
+         [("duck", N_("Duck under clips"), "bool", ""), ("duck_threshold_db", N_("Threshold"), "num", "dB"),
+          ("duck_ratio", N_("Ratio"), "num", ""), ("duck_release_ms", N_("Release"), "num", "ms")]),
+        (N_("LOUDNESS"), [("loudness_lufs", N_("Target"), "num", N_("LUFS, 0 = off"))]),
     ]
 
     def music_tracks(self, rules) -> list[dict]:
@@ -64,7 +65,7 @@ class MusicPage:
             try:
                 wanted = during_sections(during)
             except ValueError:
-                lane["error"] = f"unknown part “{during}”"
+                lane["error"] = _("unknown part “{name}”").format(name=during)
                 continue
             t0, m0, m1 = 0.0, None, None
             for sec, k in seq:
@@ -108,29 +109,30 @@ class MusicPage:
     def music_ribbon(self, cols) -> list[str]:
         proj = self.clips_project(cols)
         if not proj:
-            return ["Music", "no project yet"]
+            return [_("Music"), _("no project yet")]
         rules = self.clip_rules()
         tracks = self.music_tracks(rules)
         total = sum(t["len"] or 0 for t in tracks)
-        return [f"{len(proj.music)} track{'s' if len(proj.music) != 1 else ''}", f"{fmt_len(total)} of music",
-                "plays during " + proj.settings.get("music_during", "all")]
+        return [ngettext("{n} track", "{n} tracks", len(proj.music)).format(n=len(proj.music)),
+                _("{length} of music").format(length=fmt_len(total)),
+                _("plays during {part}").format(part=proj.settings.get("music_during", "all"))]
 
     def layout_music(self, p: "Paint", w: float, h: float, cols):
         proj = self.clips_project(cols)
         px0, py0, px1, py1 = 120, 160, w - 36, h - 140
         p.glass((px0, py0, px1, py1), 20)
-        self.notices(p, w, h, self.message or "The bars show where each track plays in the video. "
-                                                "Pick… chooses from your music library.")
+        self.notices(p, w, h, self.message or _("The bars show where each track plays in the video. "
+                                                   "Pick… chooses from your music library."))
         if not proj:
-            p.text((px0 + px1) / 2, (py0 + py1) / 2 - 14, "No project yet", 15, "semi", anchor="center")
-            p.text((px0 + px1) / 2, (py0 + py1) / 2 + 16, "Pick the takes on Recordings, then Make project.", 11,
+            p.text((px0 + px1) / 2, (py0 + py1) / 2 - 14, _("No project yet"), 15, "semi", anchor="center")
+            p.text((px0 + px1) / 2, (py0 + py1) / 2 + 16, self.fit(_("Pick the takes on Recordings, then Make project."), 11, "", px1 - px0 - 40), 11,
                    fill=DIM, anchor="center")
-            self.big_button(p, w, h, "Recordings", lambda: self.show_page("video"), True, "next")
+            self.big_button(p, w, h, _("Recordings"), lambda: self.show_page("video"), True, "next")
             return
         rules = self.clip_rules()
         self.clip_media([f for sec in SECTIONS for f in getattr(proj, sec)] + list(proj.music))
         rows = self.clip_rows(rules)
-        seq = [(sec, k) for sec in SECTIONS for *_, k in rows[sec]]
+        seq = [(sec, k) for sec in SECTIONS for *_x, k in rows[sec]]
         tracks = self.music_tracks(rules)
         ix0, ix1 = px0 + 24, px1 - 24
 
@@ -138,10 +140,10 @@ class MusicPage:
         y = py0 + 20
         gut = 120
         tx0, tx1 = ix0 + gut, ix1
-        known = all(k is not None for _, k in seq)
-        total = sum(k or 0 for _, k in seq)
+        known = all(k is not None for _s, k in seq)
+        total = sum(k or 0 for _s, k in seq)
         X = lambda t: tx0 + (tx1 - tx0) * t / total if total else tx0
-        p.text(ix0, y + 5, "VIDEO", 9, "semi", fill=FAINT, anchor="w")
+        p.text(ix0, y + 5, self.fit(_("VIDEO"), 9, "semi", gut - 10), 9, "semi", fill=FAINT, anchor="w")
         if total and known:
             t = 0.0
             for sec, k in seq:
@@ -150,7 +152,7 @@ class MusicPage:
             p.text(tx0, y + 16, "0:00", 8, fill=FAINT)
             p.text(tx1, y + 16, fmt_len(total), 8, fill=FAINT, anchor="ne")
         else:
-            p.text(tx0, y + 5, "reading the clips…", 9, fill=FAINT, anchor="w")
+            p.text(tx0, y + 5, _("reading the clips…"), 9, fill=FAINT, anchor="w")
         y += 36
         lanes = self.music_lanes(seq, tracks) if known and total else []
         colors = {f: self.TRACK_COLORS[i % len(self.TRACK_COLORS)] for i, f in enumerate(proj.music)}
@@ -158,7 +160,7 @@ class MusicPage:
             p.text(ix0, y + 9, self.fit(lane["during"].upper(), 9, "semi", gut - 10), 9, "semi", fill=FAINT,
                    anchor="w")
             if lane["error"]:
-                p.text(tx0, y + 9, "⚠ " + lane["error"], 9, fill="#ff9f9f", anchor="w")
+                p.text(tx0, y + 9, self.fit("⚠ " + lane["error"], 9, "", tx1 - tx0), 9, fill="#ff9f9f", anchor="w")
             elif lane["range"]:
                 m0, m1 = lane["range"]
                 p.rect((X(m0), y + 2, X(m1), y + 16), (255, 255, 255, 18))
@@ -167,20 +169,20 @@ class MusicPage:
                     if X(b) - X(a) > 70:
                         p.text(X(a) + 5, y + 9, self.fit(Path(t["file"]).stem, 8, "", X(b) - X(a) - 10), 8,
                                fill="#1c1838", anchor="w")
-                covered = sum(b - a for a, b, *_ in lane["segs"])
+                covered = sum(b - a for a, b, *_x in lane["segs"])
                 if covered < (m1 - m0) - 0.5:           # in the silent gap if it fits, else just after the lane
-                    label = f"silent {fmt_len((m1 - m0) - covered)}"
+                    label = _("silent {length}").format(length=fmt_len((m1 - m0) - covered))
                     lw = p.tw(label, 8, "")
                     if X(m1) - X(m0 + covered) >= lw + 10:
                         p.text(X(m1) - 5, y + 9, label, 8, fill="#ffb27a", anchor="e")
                     elif X(m1) + 8 + lw <= tx1:
                         p.text(X(m1) + 8, y + 9, label, 8, fill="#ffb27a", anchor="w")
             else:
-                p.text(tx0, y + 9, "that part of the video is empty: this music doesn't play", 9, fill=FAINT,
-                       anchor="w")
+                p.text(tx0, y + 9, self.fit(_("that part of the video is empty: this music doesn't play"), 9, "",
+                                            tx1 - tx0), 9, fill=FAINT, anchor="w")
             y += 24
         if not proj.music:
-            p.text(tx0, y + 9, "No music.", 9, fill=FAINT, anchor="w")
+            p.text(tx0, y + 9, _("No music."), 9, fill=FAINT, anchor="w")
             y += 24
         y += 14
 
@@ -189,23 +191,26 @@ class MusicPage:
         self.draw_tracks(p, tracks, colors, ix0, sx - 24, y, py1 - 16)
         self.draw_sound(p, sx, ix1, y, py1 - 16)
 
-        bx, by, bw, bh = self.big_button(p, w, h, "Next: Render", lambda: self.show_page("render"), True, "next")
+        bx, by, bw, bh = self.big_button(p, w, h, _("Next: Render"), lambda: self.show_page("render"), True, "next")
         self.round_button(p, w - 36 - 37, by + bh / 2, "edit", self.edit_rules, "rules")
         if self.pk:
             self.draw_picker(p, w, h)
 
     def draw_tracks(self, p, tracks, colors, x0, x1, y, y1):
         proj = self.cproj
-        p.text(x0, y + 16, "TRACKS", 11, "semi", fill=GOLD_HEX, anchor="w")
-        p.text(x0 + 80, y + 16, f"{len(proj.music)} file{'s' if len(proj.music) != 1 else ''}", 10, fill=FAINT,
-               anchor="w")
+        head = _("TRACKS")
+        p.text(x0, y + 16, head, 11, "semi", fill=GOLD_HEX, anchor="w")
+        hx = x0 + p.tw(head, 11, "semi") + 14
+        p.text(hx, y + 16, self.fit(ngettext("{n} file", "{n} files", len(proj.music)).format(n=len(proj.music)), 10, "",
+                                    x1 - 340 - hx), 10, fill=FAINT, anchor="w")
         mixing = getattr(self, "_mixing", False)
-        for j, (label, ic, fn, key) in enumerate((("Add", "add", self.add_music, "madd"),
-                                                  ("Pick…", "note", self.pick_music, "mpick"),
-                                                  ("Mixing…" if mixing else "Auto mix", "\ue9e9", self.auto_mix,
-                                                   "mauto"))):
-            bx1 = x1 - j * 100
-            box = (bx1 - 92, y + 3, bx1, y + 29)
+        bx1 = x1
+        for label, ic, fn, key in ((_("Add"), "add", self.add_music, "madd"),
+                                   (_("Pick…"), "note", self.pick_music, "mpick"),
+                                   (_("Mixing…") if mixing else _("Auto mix"), "\ue9e9", self.auto_mix, "mauto")):
+            bw = max(92, p.tw(label, 10, "semi") + 44)          # as wide as its label needs
+            box = (bx1 - bw, y + 3, bx1, y + 29)
+            bx1 -= bw + 8
             if key == "mauto":                                  # one click: the music balanced with the game sound
                 p.pill(box, YELLOW + ((255 if self.hover_key == key else 215) if not mixing else 120,), False)
                 p.icon(box[0] + 18, y + 16, ic, 9, YELLOW_INK)
@@ -215,7 +220,7 @@ class MusicPage:
                 continue
             p.glass(box, 13, tint=(255, 255, 255, 50 if self.hover_key == key else 22))
             p.icon(box[0] + 18, y + 16, ic, 9)
-            p.text(box[0] + 32, y + 16, label, 10, "semi", anchor="w")
+            p.text(box[0] + 32, y + 16, self.fit(label, 10, "semi", box[2] - box[0] - 38), 10, "semi", anchor="w")
             self.hits.append((box, fn, key))
         y += 40
         by_file = {}
@@ -226,7 +231,8 @@ class MusicPage:
         n = len(proj.music)
         first = min(int(self.clips_scroll // (rh + 6)), max(0, n - room))
         if not n:
-            p.text(x0 + 6, y + 14, "No music yet: Pick… chooses from your library.", 10, fill=FAINT, anchor="w")
+            p.text(x0 + 6, y + 14, self.fit(_("No music yet: Pick… chooses from your library."), 10, "", x1 - x0 - 12), 10,
+                   fill=FAINT, anchor="w")
         for i in range(first, min(n, first + room)):
             f = proj.music[i]
             uses = by_file.get(i, [])
@@ -253,9 +259,10 @@ class MusicPage:
             # repeat chip: rule's choice, or 1x 2x 3x 4x fill
             rep = proj.music_repeat.get(f)
             eff = uses[0]["cut"].repeat if uses else None
-            label = ("fills the time" if eff == "fill" else f"plays {eff}×" if isinstance(eff, int) and eff > 1
-                     else "plays once")
+            label = (_("fills the time") if eff == "fill"
+                     else _("plays {n}×").format(n=eff) if isinstance(eff, int) and eff > 1 else _("plays once"))
             cw = 104
+            label = self.fit(label, 9, "semi", cw - 14)
             cbox = (ax - cw + 12, y + rh / 2 - 13, ax + 12, y + rh / 2 + 13)
             hk = ("mrep", i)
             p.glass(cbox, 13, tint=(255, 225, 74, 70 if self.hover_key == hk else 40) if rep
@@ -267,49 +274,50 @@ class MusicPage:
             room_w = cbox[0] - 14 - tx
             p.text(tx, y + rh / 2 - 3, self.fit(Path(f).stem, 11, "semi", room_w), 11, "semi", anchor="sw")
             if not Path(f).exists():
-                sub = "file not found"
+                sub = _("file not found")
             elif info is None:
-                sub = "reading…"
+                sub = _("reading…")
             else:
                 parts = [fmt_len(info.duration or 0)]
                 for u in uses[:2]:
                     c = u["cut"]
                     st, ln = c.window(info.duration)
                     seg = f"{st:.0f}-{st + ln:.0f} s" if ln and (st > 0.05 or ln < (info.duration or 0) - 0.1) \
-                        else "whole track"
-                    parts.append(f"{seg} · during {u['during']}" + (f" · vol {c.volume:g}" if c.volume != 1 else ""))
+                        else _("whole track")
+                    use = _("{seg} · during {part}").format(seg=seg, part=u["during"])
+                    parts.append(use + (" · " + _("vol {volume}").format(volume=f"{c.volume:g}") if c.volume != 1 else ""))
                 if len(uses) > 2:
-                    parts.append(f"+{len(uses) - 2} more uses")
+                    parts.append(_("+{n} more uses").format(n=len(uses) - 2))
                 parts.append(uses[0]["cut"].rule_name if uses else "")
                 sub = "  ·  ".join(x for x in parts if x)
             p.text(tx, y + rh / 2 + 3, self.fit(sub, 9, "", room_w), 9,
                    fill="#ff9f9f" if not Path(f).exists() else FAINT, anchor="nw")
             y += rh + 6
         if n > room:
-            p.text(x1, y1 - 2, f"{first + 1}-{min(n, first + room)} of {n}  ·  scroll for more", 8, fill=FAINT,
-                   anchor="se")
+            p.text(x1, y1 - 2, _("{first}-{last} of {n}  ·  scroll for more").format(
+                first=first + 1, last=min(n, first + room), n=n), 8, fill=FAINT, anchor="se")
 
     def draw_sound(self, p, x0, x1, y, y1):
         s = self.cproj.settings
         p.glass((x0, y, x1, y1), 16, tint=(10, 8, 30, 70))
         y += 16
         # fields where the longest hint (and the ‹ during › box, 180 wide) still fit inside the panel
-        hint_w = max((p.tw(it[3], 8) for _, items in self.SOUND for it in items if it[3]), default=0)
+        hint_w = max((p.tw(_(it[3]), 8) for _g, items in self.SOUND for it in items if it[3]), default=0)
         fx = x1 - 20 - max(110, 72 + hint_w)
         # rows closer together when the panel is short (every setting stays inside it)
-        n_rows, n_groups = sum(len(items) for _, items in self.SOUND), len(self.SOUND)
+        n_rows, n_groups = sum(len(items) for _g, items in self.SOUND), len(self.SOUND)
         step = max(28, min(34, (y1 - y - 16 - n_groups * 32) / n_rows))
         for group, items in self.SOUND:
-            p.text(x0 + 20, y + 8, group, 9, "semi", fill=GOLD_HEX, anchor="w")
+            p.text(x0 + 20, y + 8, self.fit(_(group), 9, "semi", x1 - x0 - 36), 9, "semi", fill=GOLD_HEX, anchor="w")
             y += 24
             for key, label, kind, hint in items:
-                p.text(x0 + 28, y + 14, self.fit(label, 10, "", fx - (70 if kind == "during" else 0) - x0 - 36), 10,
+                p.text(x0 + 28, y + 14, self.fit(_(label), 10, "", fx - (70 if kind == "during" else 0) - x0 - 36), 10,
                        fill=DIM, anchor="w")
                 if kind == "num":
                     e = self.sound_entry(key, s.get(key, ""))
                     self.widgets.append((e.frame, (fx, y, fx + 64, y + 28)))
                     if hint:
-                        p.text(fx + 72, y + 14, self.fit(hint, 8, "", x1 - 12 - fx - 72), 8, fill=FAINT, anchor="w")
+                        p.text(fx + 72, y + 14, self.fit(_(hint), 8, "", x1 - 12 - fx - 72), 8, fill=FAINT, anchor="w")
                 elif kind == "bool":
                     on = bool(s.get(key))
                     hk = ("sbool", key)
@@ -317,7 +325,7 @@ class MusicPage:
                     p.pill(box, (YELLOW if on else (90, 84, 130)) + (255,))
                     kx = box[2] - 11 if on else box[0] + 11
                     p.circle(kx, y + 14, 16, (28, 26, 18, 255) if on else (220, 215, 240, 255))
-                    p.text(fx + 54, y + 14, "on" if on else "off", 9, fill=WHITE if on else FAINT, anchor="w")
+                    p.text(fx + 54, y + 14, _("on") if on else _("off"), 9, fill=WHITE if on else FAINT, anchor="w")
                     self.hits.append((box, lambda k=key: self.toggle_setting(k), hk))
                 else:   # during: ‹ value ›
                     cur = s.get(key, "all")
@@ -344,7 +352,7 @@ class MusicPage:
 
     # -- music picker (a panel over the Music page)
     REPEATS = ("1", "2", "3", "4", "fill")
-    REPEAT_LABELS = {"1": "1×", "2": "2×", "3": "3×", "4": "4×", "fill": "fill"}
+    REPEAT_LABELS = {"1": "1×", "2": "2×", "3": "3×", "4": "4×", "fill": N_("fill")}
 
     def own_music(self) -> set:
         """Music that comes with the preset's folder (e.g. the intro/outro theme): not part of the remembered picks."""
@@ -385,7 +393,7 @@ class MusicPage:
 
     def choose_library(self):
         d = filedialog.askdirectory(parent=self, initialdir=self.cfg.data.get("music_library") or None,
-                                    title="Music library folder (subfolders included)")
+                                    title=_("Music library folder (subfolders included)"))
         if d:
             self.cfg.data["music_library"] = d
             self.cfg.save()
@@ -399,12 +407,13 @@ class MusicPage:
             proj.music = list(pk["playlist"])
             proj.music_repeat = {f: v for f, v in pk["repeats"].items() if v != "1" and f in proj.music}
             self.remember_music()
-            self.message = f"{len(proj.music)} track(s): remembered for {proj.preset}"
+            self.message = ngettext("{n} track: remembered for {preset}", "{n} tracks: remembered for {preset}",
+                                    len(proj.music)).format(n=len(proj.music), preset=proj.preset)
         self.redraw()
 
     def pk_label(self, f) -> str:
         if f in self.pk["own"]:
-            return Path(f).name + "   (preset folder)"
+            return _("{name}   (preset folder)").format(name=Path(f).name)
         root = (self.cfg.data.get("music_library") or "").replace("\\", "/").rstrip("/")
         g = f.replace("\\", "/")
         return g[len(root) + 1:] if root and g.lower().startswith(root.lower() + "/") else Path(f).name
@@ -472,8 +481,9 @@ class MusicPage:
         self.widgets = []                          # the page's fields go under the panel
         x0, y0, x1, y1 = 150, 70, w - 70, h - 40
         p.glass((x0, y0, x1, y1), 22, tint=(24, 18, 60, 215))
-        p.text(x0 + 32, y0 + 26, "Pick music", 20, "semi")
-        p.text(x0 + 32, y0 + 64, f"for {self.headline()}  ·  plays in the order of the playlist", 10, fill=FAINT)
+        p.text(x0 + 32, y0 + 26, self.fit(_("Pick music"), 20, "semi", x1 - x0 - 140), 20, "semi")
+        p.text(x0 + 32, y0 + 64, self.fit(_("for {name}  ·  plays in the order of the playlist").format(name=self.headline()),
+                                          10, "", x1 - x0 - 140), 10, fill=FAINT)
         hk = "pkclose"
         p.circle(x1 - 40, y0 + 40, 40, (255, 255, 255, 60 if self.hover_key == hk else 30))
         p.icon(x1 - 40, y0 + 40, "close", 12)
@@ -485,13 +495,15 @@ class MusicPage:
         top = y0 + 100
         # ---- library (left)
         root = self.cfg.data.get("music_library") or ""
-        p.text(lx0, top + 12, "LIBRARY", 11, "semi", fill=GOLD_HEX, anchor="w")
-        p.text(lx0 + 84, top + 12, self.fit(root or "no folder chosen", 9, "", lx1 - lx0 - 84 - 150), 9, fill=FAINT,
+        head = _("LIBRARY")
+        p.text(lx0, top + 12, head, 11, "semi", fill=GOLD_HEX, anchor="w")
+        hx = lx0 + p.tw(head, 11, "semi") + 14
+        p.text(hx, top + 12, self.fit(root or _("no folder chosen"), 9, "", lx1 - 150 - hx), 9, fill=FAINT,
                anchor="w")
         box = (lx1 - 140, top, lx1, top + 26)
         p.glass(box, 13, tint=(255, 255, 255, 50 if self.hover_key == "pklib" else 22))
         p.icon(box[0] + 18, top + 13, "folder", 9)
-        p.text(box[0] + 32, top + 13, "Choose folder…", 10, "semi", anchor="w")
+        p.text(box[0] + 32, top + 13, self.fit(_("Choose folder…"), 10, "semi", box[2] - box[0] - 38), 10, "semi", anchor="w")
         self.hits.append((box, self.choose_library, "pklib"))
         e = self.pk_search_entry()
         sy = top + 40
@@ -499,7 +511,7 @@ class MusicPage:
         matches = self.pk_matches()
         ly = sy + 46
         rh = 34
-        room = max(1, int((y1 - 90 - ly) // rh))
+        room = max(1, int((y1 - 100 - ly) // rh))
         pk["lib_scroll"] = min(pk["lib_scroll"], max(0, len(matches) - room))
         in_pl = {g.replace("\\", "/").lower() for g in pk["playlist"]}   # the project may hold "\\" paths
         for n, f in enumerate(matches[pk["lib_scroll"]:pk["lib_scroll"] + room]):
@@ -523,22 +535,27 @@ class MusicPage:
             elif hot:
                 p.icon(lx1 - 62, y + rh / 2 - 1, "add", 9, WHITE)
         if not matches:
-            p.text(lx0 + 6, ly + 14, "Choose your music library folder (subfolders included)." if not root
-                   else "Nothing matches the search." if pk["lib"] else "No audio files in this folder.", 10,
-                   fill=FAINT, anchor="w")
+            p.text(lx0 + 6, ly + 14, _("Choose your music library folder (subfolders included).") if not root
+                   else _("Nothing matches the search.") if pk["lib"] else _("No audio files in this folder."), 10,
+                   fill=FAINT, width=lx1 - lx0 - 12, lines=2)
         elif len(matches) > room:
-            p.text(lx1, y1 - 74, f"{pk['lib_scroll'] + 1}-{min(len(matches), pk['lib_scroll'] + room)} of "
-                                 f"{len(matches)}  ·  scroll for more", 8, fill=FAINT, anchor="e")
-        p.text(lx0, y1 - 74, "Click a track to add it  ·  ▶ to listen  ·  Enter adds the first match", 8, fill=FAINT)
+            p.text(lx1, y1 - 90, _("{first}-{last} of {n}  ·  scroll for more").format(
+                first=pk["lib_scroll"] + 1, last=min(len(matches), pk["lib_scroll"] + room), n=len(matches)), 8,
+                fill=FAINT, anchor="e")
+        p.text(lx0, y1 - 74, _("Click a track to add it  ·  ▶ to listen  ·  Enter adds the first match"), 8, fill=FAINT,
+               width=lx1 - lx0, lines=2)
 
         # ---- playlist (right)
         pl = pk["playlist"]
-        p.text(rx0, top + 12, "PLAYLIST", 11, "semi", fill=GOLD_HEX, anchor="w")
-        p.text(rx0 + 92, top + 12, f"{len(pl)} track{'s' if len(pl) != 1 else ''}", 9, fill=FAINT, anchor="w")
+        head = _("PLAYLIST")
+        p.text(rx0, top + 12, head, 11, "semi", fill=GOLD_HEX, anchor="w")
+        hx = rx0 + p.tw(head, 11, "semi") + 14
+        p.text(hx, top + 12, self.fit(ngettext("{n} track", "{n} tracks", len(pl)).format(n=len(pl)), 9, "",
+                                      rx1 - 90 - hx), 9, fill=FAINT, anchor="w")
         if pl:
             box = (rx1 - 80, top, rx1, top + 26)
             p.glass(box, 13, tint=(255, 255, 255, 50 if self.hover_key == "pkclear" else 22))
-            p.text((box[0] + box[2]) / 2, top + 13, "Clear", 10, "semi", anchor="center")
+            p.text((box[0] + box[2]) / 2, top + 13, self.fit(_("Clear"), 10, "semi", 70), 10, "semi", anchor="center")
             self.hits.append((box, lambda: (pl.clear(), self.redraw()), "pkclear"))
         py_ = sy
         rh2 = 46
@@ -570,43 +587,51 @@ class MusicPage:
             hk = ("pkprep", n)
             p.glass(cbox, 12, tint=(255, 225, 74, 70 if self.hover_key == hk else 40) if r != "1"
                     else (255, 255, 255, 46 if self.hover_key == hk else 18))
-            p.text((cbox[0] + cbox[2]) / 2, y + rh2 / 2, self.REPEAT_LABELS.get(r, r), 9, "semi", anchor="center")
+            p.text((cbox[0] + cbox[2]) / 2, y + rh2 / 2, _(self.REPEAT_LABELS.get(r, r)), 9, "semi", anchor="center")
             self.hits.append((cbox, lambda f=f: self.pk_cycle(f), hk))
             ln = self.pk_len(f)
             room_w = cbox[0] - 12 - (rx0 + 44)
             p.text(rx0 + 44, y + rh2 / 2 - 2, self.fit(Path(f).stem, 10, "semi", room_w), 10, "semi", anchor="sw")
             p.text(rx0 + 44, y + rh2 / 2 + 2, (fmt_len(ln)[:-2] if ln else "…")
-                   + ("   ·   preset folder" if f in pk["own"] else ""), 8, fill=FAINT, anchor="nw")
+                   + ("   ·   " + _("preset folder") if f in pk["own"] else ""), 8, fill=FAINT, anchor="nw")
         if not pl:
-            p.text(rx0 + 6, py_ + 14, "Empty: click tracks on the left to add them.", 10, fill=FAINT, anchor="w")
+            p.text(rx0 + 6, py_ + 14, self.fit(_("Empty: click tracks on the left to add them."), 10, "", rx1 - rx0 - 12), 10,
+                   fill=FAINT, anchor="w")
         elif len(pl) > room2:
-            p.text(rx1, y1 - 100, f"scroll for more ({len(pl)})", 8, fill=FAINT, anchor="e")
+            p.text(rx1, y1 - 100, _("scroll for more ({n})").format(n=len(pl)), 8, fill=FAINT, anchor="e")
 
         # ---- time check + buttons
         rows = self.clip_rows(self.clip_rules())
-        content = sum(k or 0 for *_, k in rows["content"])
+        content = sum(k or 0 for *_x, k in rows["content"])
         picks = [f for f in pl if f not in pk["own"]]
         fill = any(pk["repeats"].get(f) == "fill" for f in picks)
         total = sum((self.pk_len(f) or 0) * int(pk["repeats"].get(f, "1")) for f in picks
                     if pk["repeats"].get(f, "1") != "fill")
-        msg = f"Picked music {fmt_len(total)[:-2]}{' + fill' if fill else ''}   ·   content to cover {fmt_len(content)[:-2]}"
+        msg = (_("Picked music {length} + fill   ·   content to cover {content}") if fill
+               else _("Picked music {length}   ·   content to cover {content}")).format(
+                   length=fmt_len(total)[:-2], content=fmt_len(content)[:-2])
         n_clips = len(rows["content"])
+        arrow = "   →  "
         if self.cproj.settings.get("music_per_clip") and picks:
-            msg += (f"   →  one track per clip: {len(picks)} track{'s' if len(picks) != 1 else ''} for {n_clips} "
-                    f"clip{'s' if n_clips != 1 else ''}" + ("  (then from the first again)" if len(picks) < n_clips
-                                                           else "  (the last ones unused)" if len(picks) > n_clips
-                                                           else ""))
+            msg += arrow + _("one track per clip: {tracks} for {clips}").format(
+                tracks=ngettext("{n} track", "{n} tracks", len(picks)).format(n=len(picks)),
+                clips=ngettext("{n} clip", "{n} clips", n_clips).format(n=n_clips))
+            if len(picks) < n_clips:
+                msg += "  " + _("(then from the first again)")
+            elif len(picks) > n_clips:
+                msg += "  " + _("(the last ones unused)")
         elif fill:
-            msg += "   →  covered" if total < content else "   →  already longer: the fill track won't play"
+            msg += arrow + (_("covered") if total < content else _("already longer: the fill track won't play"))
         elif picks and total < content:
-            msg += ("   →  shorter: the playlist starts again (Loop is on)" if self.cproj.settings.get("music_loop", True)
-                    else "   →  shorter: silence at the end (Loop is off)")
+            msg += arrow + (_("shorter: the playlist starts again (Loop is on)")
+                            if self.cproj.settings.get("music_loop", True)
+                            else _("shorter: silence at the end (Loop is off)"))
         elif picks:
-            msg += "   →  covered"
-        p.text(rx0, y1 - 74, msg, 9, fill=DIM, width=rx1 - rx0)
+            msg += arrow + _("covered")
+        p.text(rx0, y1 - 82, msg, 9, fill=DIM, width=rx1 - rx0, lines=2)
         by = y1 - 52
-        for label, fn, key, yellow, bw in (("Use this playlist", lambda: self.close_picker(True), "pkok", True, 190),
-                                           ("Cancel", lambda: self.close_picker(), "pkcancel", False, 100)):
+        for label, fn, key, yellow, bw in ((_("Use this playlist"), lambda: self.close_picker(True), "pkok", True, 190),
+                                           (_("Cancel"), lambda: self.close_picker(), "pkcancel", False, 100)):
             box = (rx1 - bw, by, rx1, by + 38)
             if yellow:
                 p.pill(box, ((YELLOW_HI if self.hover_key == key else YELLOW) + (255,)))
@@ -625,23 +650,27 @@ class MusicPage:
         self.commit_sound()
         rules = self.clip_rules()
         if rules is None:
-            self.message = "⚠ No rules for this preset: fix rules.json first."
+            self.message = _("⚠ No rules for this preset: fix rules.json first.")
             return self.redraw()
         proj = self.cproj
         self._mixing = True
-        self.message = "Auto mix: listening to the clips and the music…"
+        self.message = _("Auto mix: listening to the clips and the music…")
         self.redraw()
 
+        from ..automix import tr_msg
+
         def say(text):
-            self.calls.put(lambda: (setattr(self, "message", "Auto mix: " + text[:1].lower() + text[1:]),
+            text = tr_msg(text, _)
+            self.calls.put(lambda: (setattr(self, "message", _("Auto mix: {text}").format(text=text[:1].lower() + text[1:])),
                                     self.redraw_later()))
 
         def work():
             from ..automix import automix
             try:
                 got, msg = automix(proj, rules, say)
+                msg = tr_msg(msg, _)
             except Exception as e:
-                got, msg = None, f"⚠ Auto mix failed: {e}"
+                got, msg = None, _("⚠ Auto mix failed: {error}").format(error=e)
             self.calls.put(lambda: self._auto_mix_done(proj, got, msg))
         threading.Thread(target=work, daemon=True).start()
 
@@ -654,13 +683,13 @@ class MusicPage:
         self.redraw()
 
     def add_music(self):
-        types = [("Audio", " ".join(f"*{e}" for e in sorted(AUDIO_EXT))), ("All files", "*.*")]
+        types = [(_("Audio"), " ".join(f"*{e}" for e in sorted(AUDIO_EXT))), (_("All files"), "*.*")]
         lib = self.cfg.data.get("music_library") or None
-        paths = filedialog.askopenfilenames(parent=self, filetypes=types, initialdir=lib, title="Add music")
+        paths = filedialog.askopenfilenames(parent=self, filetypes=types, initialdir=lib, title=_("Add music"))
         if paths:
             self.cproj.music.extend(str(Path(x)).replace("\\", "/") for x in paths)
             self.remember_music()
-            self.message = f"Music: added {len(paths)} track(s)"
+            self.message = ngettext("Music: added {n} track", "Music: added {n} tracks", len(paths)).format(n=len(paths))
             self.redraw()
 
     def remove_music(self, i):
@@ -670,7 +699,7 @@ class MusicPage:
             if f not in proj.music:
                 proj.music_repeat.pop(f, None)
             self.remember_music()
-            self.message = f"Music: removed {Path(f).name} (from the project only: the file stays)"
+            self.message = _("Music: removed {name} (from the project only: the file stays)").format(name=Path(f).name)
             self.redraw()
 
     def move_music(self, i, d):
@@ -691,8 +720,9 @@ class MusicPage:
         else:
             self.cproj.music_repeat[f] = nxt
         self.remember_music()
-        self.message = (f"{Path(f).stem}: " + ("as the rule says" if nxt is None else "fills the time left" if nxt == "fill"
-                                               else f"plays {nxt}×"))
+        name = Path(f).stem
+        self.message = (_("{name}: as the rule says") if nxt is None else _("{name}: fills the time left")
+                        if nxt == "fill" else _("{name}: plays {n}×")).format(name=name, n=nxt)
         self.redraw()
 
     def toggle_setting(self, key):

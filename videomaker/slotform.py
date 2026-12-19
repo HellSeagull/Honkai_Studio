@@ -25,6 +25,7 @@ from PIL import Image, ImageFilter
 from Template_Generator.library.lib import GAMES, Library, safe
 
 from . import cardstep as cs
+from studio.i18n import _, N_, ngettext
 from studio.look import DIM, FAINT, GOLD, GOLD_HEX, WHITE, YELLOW, YELLOW_INK
 
 MODES = Path(__file__).resolve().parent.parent / "Template_Generator" / "modes"
@@ -38,7 +39,69 @@ _libs: dict = {}              # game -> (mtime, Library)
 
 
 # ------------------------------------------------------------------ data
-spec_for = cs.spec_for      # lives in cardstep (the render needs it without the page)
+spec_for_raw = cs.spec_for  # lives in cardstep (the render needs it without the page)
+_shown_specs: dict = {}      # id(spec) -> (language, spec with its labels translated)
+
+# the labels the Template_Generator/modes/*/mode.json files give their columns and fields (translated where drawn)
+MODE_LABELS = (
+    N_("ATK"),
+    N_("Across"),
+    N_("Across (boss)"),
+    N_("Astral Op"),
+    N_("Boss"),
+    N_("Bosses"),
+    N_("Characters"),
+    N_("Characters shown"),
+    N_("Curve"),
+    N_("Difficulty"),
+    N_("Down"),
+    N_("Down (boss)"),
+    N_("Fight 1 (top row)"),
+    N_("Fight 2 (middle row)"),
+    N_("Fight 3 (bottom row)"),
+    N_("Flip"),
+    N_("Flip (boss)"),
+    N_("Game mode"),
+    N_("King"),
+    N_("Left"),
+    N_("Logo"),
+    N_("Looks"),
+    N_("Middle"),
+    N_("Name"),
+    N_("Rank"),
+    N_("Right"),
+    N_("Score"),
+    N_("Score colour"),
+    N_("Shadow"),
+    N_("Size"),
+    N_("Sync"),
+    N_("Template logo"),
+    N_("Title"),
+    N_("Up / Down"),
+    N_("Weather"),
+    N_("Zoom"),
+    N_("Zoom (boss)"),
+)
+
+
+def _translated(o):
+    if isinstance(o, dict):
+        return {k: (_(v) if k == "label" and isinstance(v, str) and v else _translated(v)) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_translated(v) for v in o]
+    return o
+
+
+def spec_for(stem: str):
+    """cardstep.spec_for with the labels of the mode.json translated into the interface language (display only)."""
+    raw = spec_for_raw(stem)
+    if raw is None or cs.is_json(stem):
+        return raw
+    from studio import i18n
+    got = _shown_specs.get(id(raw))
+    if not got or got[0] != i18n.current() or got[2] is not raw:
+        got = _shown_specs[id(raw)] = (i18n.current(), _translated(raw), raw)
+    return got[1]
 
 
 def library(game: str) -> Library | None:
@@ -170,7 +233,7 @@ def _owner_matches(items: list, stem: str, guess: str) -> list:
         hit = max((len(k) for k in keys if len(k) >= 3 and (k in hay or (guess and k == fold(guess)))), default=0)
         if hit or (guess and cs.same_boss(guess, it.get("name", ""))):
             out.append((-hit, it.get("name", ""), it))
-    return [it for *_, it in sorted(out, key=lambda x: (x[0], x[1]))]
+    return [it for *_x, it in sorted(out, key=lambda x: (x[0], x[1]))]
 
 
 def _piece_mark(stem: str, order) -> re.Match | None:
@@ -212,7 +275,7 @@ def gear_set(files: list, pieces: dict) -> tuple:
         return None, "", "no piece mark"
     missing = [o for o in order if o not in found]
     if missing:
-        return None, name, f"{name}: no {' / '.join(missing)} piece found next to it"
+        return None, name, _("{name}: no {missing} piece found next to it.").format(name=name, missing=" / ".join(missing))
     w, h = pieces.get("size", [128, 112])
     gap = pieces.get("gap", 4)
     out = Image.new("RGBA", (len(order) * w + (len(order) - 1) * gap, h), (0, 0, 0, 0))
@@ -220,7 +283,7 @@ def gear_set(files: list, pieces: dict) -> tuple:
         try:
             im = Image.open(found[o]).convert("RGBA")
         except (OSError, ValueError):
-            return None, name, f"{found[o].name}: not a picture"
+            return None, name, _("{name}: not a picture.").format(name=found[o].name)
         k = min(w / im.width, h / im.height)                # fitted in its cell, shape kept
         if k != 1:
             im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
@@ -433,13 +496,22 @@ class SlotForm:
         try:
             lib.save()
         except OSError as e:
-            self.message = f"⚠ library.json could not be saved: {e}"
+            self.message = _("⚠ library.json could not be saved: {error}").format(error=e)
             return self.redraw_later()
         name = it.get("short") or it.get("name", "")
         self.tg_changed(d)
-        self.message = (f"⚠ {failed} picture(s) of {name} could not be moved to the Recycle Bin." if failed else
-                        f"{name}: {len(rels)} picture(s) moved to the Recycle Bin" +
-                        (", entry removed from the library." if gone else " (its other styles stay)."))
+        if failed:
+            self.message = ngettext("⚠ {n} picture of {name} could not be moved to the Recycle Bin.",
+                                    "⚠ {n} pictures of {name} could not be moved to the Recycle Bin.",
+                                    failed).format(n=failed, name=name)
+        elif gone:
+            self.message = ngettext("{name}: {n} picture moved to the Recycle Bin, entry removed from the library.",
+                                    "{name}: {n} pictures moved to the Recycle Bin, entry removed from the library.",
+                                    len(rels)).format(name=name, n=len(rels))
+        else:
+            self.message = ngettext("{name}: {n} picture moved to the Recycle Bin (its other styles stay).",
+                                    "{name}: {n} pictures moved to the Recycle Bin (its other styles stay).",
+                                    len(rels)).format(name=name, n=len(rels))
 
     def sf_delete_upload(self, d, spec, col):
         """The column's uploaded picture goes to the Recycle Bin and leaves the Library; the column is emptied."""
@@ -448,17 +520,17 @@ class SlotForm:
         lib = library(game)
         it = next(((i, st) for i in lib.items for st, ps in i.get("pictures", {}).items() if rel in ps), None)
         if it is None or not lib.recycle_picture(*it, rel):
-            self.message = "⚠ The picture could not be moved to the Recycle Bin."
+            self.message = _("⚠ The picture could not be moved to the Recycle Bin.")
             return self.redraw_later()
         if not any(it[0].get("pictures", {}).values()):       # an entry left without pictures goes too
             lib.recycle_item(it[0])
         try:
             lib.save()
         except OSError as e:
-            self.message = f"⚠ library.json could not be saved: {e}"
+            self.message = _("⚠ library.json could not be saved: {error}").format(error=e)
         self.sf_put(d, col, None)
         self.tg_changed(d)
-        self.message = f"{Path(rel).name}: moved to the Recycle Bin."
+        self.message = _("{name}: moved to the Recycle Bin.").format(name=Path(rel).name)
         self.redraw_later()
 
     def sf_upload_pics(self, d, spec, col, it) -> list[str]:
@@ -532,8 +604,15 @@ class SlotForm:
         lib = library(spec["game"])
         kind = (gear or col)["kind"]
         one = lib.one(kind).lower()
-        title = f"{col['label']}: " + (one if gear else ("add a " if col.get("multi") else "choose a") +
-                                       ("n " if one[:1] in "aeiou" and not col.get("multi") else " ") + one)
+        vowel = one[:1] in "aeiou"
+        if gear:
+            title = f"{col['label']}: {one}"
+        elif col.get("multi"):
+            title = (_("{label}: add an {thing}") if vowel else _("{label}: add a {thing}")).format(
+                label=col['label'], thing=one)
+        else:
+            title = (_("{label}: choose an {thing}") if vowel else _("{label}: choose a {thing}")).format(
+                label=col['label'], thing=one)
         self.sf_pick = {"stem": d.stem, "col": col, "gear": gear, "kind": kind, "step": "item", "item": None,
                         "scroll": 0, "title": title, "q": "", "focus": True}
         self.slide(1)
@@ -571,7 +650,7 @@ class SlotForm:
         if pick in (None, "first"):
             pick = pics[0] if pics else None
         if pick is None:
-            self.message = f"⚠ {it['name']}: no picture of it in this template."
+            self.message = _("⚠ {name}: no picture of it in this template.").format(name=it['name'])
             return self.redraw_later()
         up = pick[1] if pick[0] == "up" else None
         layer = None
@@ -642,9 +721,10 @@ class SlotForm:
         pieces = (col.get("upload") or {}).get("pieces")
         if how == "file":
             one = lib.one(pk["kind"]).lower()
-            f = filedialog.askopenfilename(parent=self, title=f"Picture of the {one}" + (
-                                           f" (one of its {' / '.join(pieces.get('order', []))} pieces)" if pieces
-                                           else ""), filetypes=[("Pictures", "*.png *.jpg *.jpeg *.webp *.bmp")])
+            f = filedialog.askopenfilename(parent=self, title=(_("Picture of the {thing} (one of its {pieces} pieces)").format(
+                                               thing=one, pieces=" / ".join(pieces.get("order", []))) if pieces
+                                                  else _("Picture of the {thing}").format(thing=one)),
+                                           filetypes=[(_("Pictures"), "*.png *.jpg *.jpeg *.webp *.bmp")])
             if not f:
                 return
             if pieces and self._sf_new_set(d, spec, [f], pieces):
@@ -653,7 +733,7 @@ class SlotForm:
                 im = Image.open(f)
                 im.load()
             except (OSError, ValueError):
-                self.message = f"⚠ {Path(f).name}: not a picture."
+                self.message = _("⚠ {name}: not a picture.").format(name=Path(f).name)
                 return self.redraw_later()
             name = name or Path(f).stem
         else:
@@ -669,7 +749,7 @@ class SlotForm:
                 im = Image.open(f) if f else None
                 name = name or (Path(f).stem if f else "")
             if im is None:
-                self.message = "⚠ No picture in the clipboard (copy one: right-click → Copy image)."
+                self.message = _("⚠ No picture in the clipboard (copy one: right-click → Copy image).")
                 return self.redraw_later()
         self._sf_ask_owner(d, spec, clean_picture(im), name, "", face=True)
 
@@ -691,7 +771,7 @@ class SlotForm:
         im, name = new["im"], (new["name"] or "").strip()
         if it is None and not name:
             pk["new"] = new
-            self.message = "⚠ Type its name first (or pick one of the Library)."
+            self.message = _("⚠ Type its name first (or pick one of the Library).")
             return self.redraw_later()
         if it is None:
             lib = library(spec["game"])
@@ -702,16 +782,16 @@ class SlotForm:
         aspect = _tile_aspect(u)
         if new["face"] and u.get("face") and aspect:          # cut around the face now, as the template's own
             from Template_Generator import facecrop
-            self.message = "Finding the face…"
+            self.message = _("Finding the face…")
             self.redraw()
             self.update_idletasks()
             box = facecrop.face_frame(im, aspect, **_framing(u))
             if box is None:                                    # not found: the user draws the area
                 pk.update(step="crop", crop={"im": im, "name": name, "item": it, "aspect": aspect, "rel": None,
                                              "box": _default_area(im.size, aspect)})
-                self.message = "No face found: draw the area to keep on the picture, or click the face."
+                self.message = _("No face found: draw the area to keep on the picture, or click the face.")
                 return self.redraw_later()
-            return self._sf_save_new(d, spec, im, name, box, " Face cropped (Re-crop to change it).", it)
+            return self._sf_save_new(d, spec, im, name, box, " " + _("Face cropped (Re-crop to change it)."), it)
         return self._sf_save_new(d, spec, im, name, None, new["note"], it)
 
     def _sf_new_set(self, d, spec, files, pieces) -> bool:
@@ -721,10 +801,10 @@ class SlotForm:
         if err == "no piece mark":
             return False
         if im is None:
-            self.message = "⚠ " + err + "."
+            self.message = "⚠ " + err
             self.redraw_later()
             return True
-        self._sf_ask_owner(d, spec, im, name, f" Made of its {' / '.join(pieces.get('order', []))} pieces.", face=False)
+        self._sf_ask_owner(d, spec, im, name, " " + _("Made of its {pieces} pieces.").format(pieces=" / ".join(pieces.get("order", []))), face=False)
         return True
 
     def _sf_save_new(self, d, spec, im, name, box, note, it=None):
@@ -754,12 +834,12 @@ class SlotForm:
         try:
             lib.save()
         except OSError as e:
-            self.message = f"⚠ library.json could not be saved: {e}"
+            self.message = _("⚠ library.json could not be saved: {error}").format(error=e)
         pk["step"] = "item"
         self.sf_choose(d, spec, it, "first")         # the new picture: no need to ask
         if box:
             _upload(d, col, True)["area"] = [round(v) for v in box]        # where Re-crop starts
-        self.message = f"{it['name']}: new picture saved in the Library." + note
+        self.message = _("{name}: new picture saved in the Library.").format(name=it['name']) + note
 
     # -- the area of an upload kept: found around the face, or drawn by the user (step "crop")
     def sf_recrop(self, d, spec, col, gear=None):
@@ -772,7 +852,7 @@ class SlotForm:
             im = Image.open(full if full.exists() else path)
             im.load()
         except OSError:
-            self.message = "⚠ The picture could not be read."
+            self.message = _("⚠ The picture could not be read.")
             return self.redraw_later()
         u = (gear or col)["upload"]
         aspect = _tile_aspect(u)
@@ -784,7 +864,7 @@ class SlotForm:
         self.sf_pick.update(step="crop", crop={"im": im, "name": "", "aspect": aspect, "rel": up["pic"],
                                                "game": up.get("game") or spec["game"],
                                                "box": box or _default_area(im.size, aspect)})
-        self.message = "Draw the area to keep on the picture, or click the face."
+        self.message = _("Draw the area to keep on the picture, or click the face.")
 
     # -- the face of a picture placed by its face (mode.json upload "auto"), drawn by the user when not found
     def sf_face(self, d, spec, col, only_unknown=False) -> bool:
@@ -797,14 +877,19 @@ class SlotForm:
         lib = library(up.get("game") or spec["game"])
         game_dir = lib.path(up["pic"]).parents[len(Path(up["pic"]).parts)]
         if only_unknown:
-            self.message = "Looking for the face…"
+            self.message = _("Looking for the face…")
             self.redraw()
             self.update_idletasks()
         rel = autoplace.source(game_dir, up["pic"])           # the whole picture the placement works from
         e = autoplace.entry(game_dir, rel) or {}
         if only_unknown and (e.get("face") or e.get("by") == "user"):    # known, or answered "no face"
-            self.message = (f"{Path(up['pic']).stem}: placed by its face" + (" (found by itself: Face to correct "
-                            "it)." if e.get("by") == "face" else ".") if e.get("face") else "")
+            if not e.get("face"):
+                self.message = ""
+            elif e.get("by") == "face":
+                self.message = _("{name}: placed by its face (found by itself: Face to correct it).").format(
+                    name=Path(up['pic']).stem)
+            else:
+                self.message = _("{name}: placed by its face.").format(name=Path(up['pic']).stem)
             return False
         got = autoplace.working(game_dir, rel)                # (a smaller copy: huge renders read slowly)
         if got is None:
@@ -819,8 +904,8 @@ class SlotForm:
         self.sf_pick.update(step="crop", crop={"mode": "face", "im": im, "f": f, "rel": rel, "game_dir": game_dir,
                                                "aspect": 0, "box": list(box), "name": "",
                                                "opens": e.get("opens") or "M"})
-        self.message = ("No face found: draw a box around the face (the head, for a monster), and say which way "
-                        "it looks." if not e.get("face") else "Move the face box, or change which way it looks.")
+        self.message = (_("No face found: draw a box around the face (the head, for a monster), and say which way "
+                         "it looks.") if not e.get("face") else _("Move the face box, or change which way it looks."))
         self.redraw_later()
         return True
 
@@ -830,20 +915,21 @@ class SlotForm:
         f = cr.get("f", 1.0)                                   # back to the picture's own pixels
         autoplace.set_entry(cr["game_dir"], cr["rel"], [v / f for v in box] if box else None, cr["opens"])
         self._sf_done(d)
-        self.message = f"{Path(cr['rel']).stem}: face kept (" + ("placed by it" if box else "no face: the picture "
-                                                                  "covers its block") + ")."
+        self.message = (_("{name}: face kept (placed by it).") if box else
+                        _("{name}: face kept (no face: the picture covers its block).")).format(
+            name=Path(cr['rel']).stem)
 
     # -- the placement set by hand (Adjust): the picture dragged / zoomed / flipped in its block, kept per block
     def sf_adjust(self, d, spec, col):
         if col.get("insert"):                                  # the King: the area it fills (a render, once)
-            self.message = "Finding the King's area…"
+            self.message = _("Finding the King's area…")
             self.redraw()
             self.update_idletasks()
             pl = cs.insert_placement(d, col)
         else:
             pl = cs.auto_placement(d, col)
         if pl is None:
-            self.message = "⚠ The template's kit isn't ready yet: Generate once, then Adjust."
+            self.message = _("⚠ The template's kit isn't ready yet: Generate once, then Adjust.")
             return self.redraw_later()
         from Template_Generator import autoplace
         got = (pl["im"], pl["ks"]) if "im" in pl else \
@@ -857,12 +943,16 @@ class SlotForm:
                                                                         "block", "key", "by")},
                                                 "rotate": float(pl.get("rotate") or 0),
                                                 "pos": list(pl["pos"]), "im": small, "ks": ks})
-        side_name = {"L": "left", "M": "middle", "R": "right"}
-        self.message = ("Placed by hand earlier. " if pl["by"] == "hand" else
-                        f"Your placement from the {side_name.get(pl.get('from'), 'other')} block" +
-                        (", mirrored. " if {pl.get("from"), col.get("slot")} == {"L", "R"} else ". ")
-                        if pl["by"] == "moved" else "") + \
-            "Drag the picture, − / + for the size, the arrows to turn it, Flip, then Keep this."
+        side_name = {"L": _("left"), "M": _("middle"), "R": _("right")}
+        first = ""
+        if pl["by"] == "hand":
+            first = _("Placed by hand earlier.") + " "
+        elif pl["by"] == "moved":
+            mirrored = {pl.get("from"), col.get("slot")} == {"L", "R"}
+            first = (_("Your placement from the {side} block, mirrored.") if mirrored
+                     else _("Your placement from the {side} block.")).format(
+                side=side_name.get(pl.get("from"), _("other"))) + " "
+        self.message = first + _("Drag the picture, − / + for the size, the arrows to turn it, Flip, then Keep this.")
         self.redraw_later()
 
     def sf_adj_zoom(self, f: float):
@@ -890,8 +980,8 @@ class SlotForm:
                                  {"scale": a["scale"], "pos": a["pos"], "flip": a["flip"],
                                   "rotate": a["rotate"]} if keep else None)
         self._sf_done(d)
-        self.message = {True: "Placement kept: used for this picture in this block from now on.",
-                        False: "Back to the automatic placement.", None: ""}[keep]
+        self.message = {True: _("Placement kept: used for this picture in this block from now on."),
+                        False: _("Back to the automatic placement."), None: ""}[keep]
 
     def _sf_adjust_view(self, p, box, d, spec, pk):
         """The block (yellow outline) and around it, the picture where it goes: full inside the block, faint
@@ -945,9 +1035,9 @@ class SlotForm:
         a["view"] = (px, py, s, vx0, vy0)
         self.drags.append(((px, py, px + dw, py + dh), PicDrag(a, dev / p.k, self)))   # (drags: in page units)
         tx, ty = ax1 + 20, y0 + 4
-        for line in ("Drag the picture to move it.", "− / + or the mouse wheel: smaller / bigger.",
-                     "The arrows or Shift + mouse wheel: turn it.",
-                     "Kept for this picture in this block (other cards too)."):
+        for line in (_("Drag the picture to move it."), _("− / + or the mouse wheel: smaller / bigger."),
+                     _("The arrows or Shift + mouse wheel: turn it."),
+                     _("Kept for this picture in this block (other cards too).")):
             p.text(tx, ty, line, 9, fill=DIM, width=side, lines=3)
             ty += p.text_h(line, 9, "", side, 3) + 6
         ty = max(ty, y0 + 90)
@@ -956,8 +1046,8 @@ class SlotForm:
             a["rotate"] = round((a["rotate"] + deg + 180) % 360 - 180, 2)
             self.redraw_later()
         half = (side - 10) / 2
-        for row in ((("−  smaller", lambda: self.sf_adj_zoom(1 / 1.05), "zo"),
-                     ("bigger  +", lambda: self.sf_adj_zoom(1.05), "zi")),
+        for row in (((_("−  smaller"), lambda: self.sf_adj_zoom(1 / 1.05), "zo"),
+                     (_("bigger  +"), lambda: self.sf_adj_zoom(1.05), "zi")),
                     (("↺  5°", lambda: turn(5), "rl"), ("5°  ↻", lambda: turn(-5), "rr"))):
             for i, (label, fn, k) in enumerate(row):
                 bx = tx + i * (half + 10)
@@ -967,14 +1057,15 @@ class SlotForm:
                 p.text(bx + half / 2, ty + 20, label, 11, "semi", fill=WHITE, anchor="center")
                 self.hits.append((b, fn, f"sf-adj-{k}"))
             ty += 46
-        p.text(tx + side / 2, ty + 8, (f"Turned {a['rotate']:g}° ↺" if a["rotate"] > 0 else f"Turned {-a['rotate']:g}° ↻")
-               if a["rotate"] else "Not turned", 9,
+        p.text(tx + side / 2, ty + 8, (_("Turned {deg:g}° ↺").format(deg=a['rotate']) if a["rotate"] > 0
+                                       else _("Turned {deg:g}° ↻").format(deg=-a['rotate']))
+               if a["rotate"] else _("Not turned"), 9,
                fill=DIM, anchor="center")
         ty += 28
-        for label, fn, k, main in (("Keep this", lambda: self.sf_adjust_done(d, True), "keep", True),
-                                   ("Flip", lambda: (a.update(flip=not a["flip"]), self.redraw_later()), "flip",
+        for label, fn, k, main in ((_("Keep this"), lambda: self.sf_adjust_done(d, True), "keep", True),
+                                   (_("Flip"), lambda: (a.update(flip=not a["flip"]), self.redraw_later()), "flip",
                                     False),
-                                   ("Automatic", lambda: self.sf_adjust_done(d, False), "auto", False)):
+                                   (_("Automatic"), lambda: self.sf_adjust_done(d, False), "auto", False)):
             b = (tx, ty, tx + side, ty + 40)
             hot = self.hover_key == f"sf-adj-{k}"
             p.pill(b, YELLOW + (255,) if main else (255, 255, 255, 70 if hot else 30), False)
@@ -991,7 +1082,7 @@ class SlotForm:
             return self.sf_face_done(d, box)
         im = cr["im"]
         if cr["rel"] is None:                                  # a new upload
-            return self._sf_save_new(d, spec, im, cr["name"], box, " Area cropped." if box else "", cr.get("item"))
+            return self._sf_save_new(d, spec, im, cr["name"], box, " " + _("Area cropped.") if box else "", cr.get("item"))
         lib = library(cr["game"])
         path = lib.path(cr["rel"])
         full = path.parent / "_full" / path.name
@@ -1005,7 +1096,7 @@ class SlotForm:
         else:
             up.pop("area", None)
         self._sf_done(d)
-        self.message = f"{path.name}: re-cropped."
+        self.message = _("{name}: re-cropped.").format(name=path.name)
 
     def sf_crop_click(self, pk, x, y):
         """A click on the picture: that point becomes the face (the area keeps its size)."""
@@ -1028,14 +1119,14 @@ class SlotForm:
         """The next picture of the same entry (another outfit / crop)."""
         pics = self.sf_pictures(d, spec, ref, it)
         if pics and pics[0][0] == "up":                     # uploaded pictures: the next one replaces it
-            rels = [r for _, r in pics]
+            rels = [r for _k, r in pics]
             cur = _upload(d, ref).get("pic")
             if len(rels) > 1:
                 new = rels[(rels.index(cur) + step) % len(rels)] if cur in rels else rels[0]
                 self.sf_put_upload(d, ref, new, spec["game"])
                 self.tg_changed(d)
             return
-        cands = [l for l, _ in pics]
+        cands = [l for l, _r in pics]
         if layer in cands and len(cands) > 1:
             new = cands[(cands.index(layer) + step) % len(cands)]
             if _field(d, ref).get("kind") == "toggles":
@@ -1075,15 +1166,15 @@ class SlotForm:
         out = []
         for col in self.sf_columns(spec):
             if col.get("required", not col.get("multi")) and not self.sf_layers(d, col):
-                out.append(f"{col['label']}: not chosen")
+                out.append(_("{label}: not chosen").format(label=col['label']))
             for f in col.get("fields", []):
                 if f.get("when") and not get(d.cfg, f["when"]):
                     continue
                 if f.get("required") and not str(get(d.cfg, f["key"]) or "").strip():
-                    out.append(f"{col['label']} {f['label']}: empty")
+                    out.append(_("{label}: empty").format(label=f"{col['label']} {f['label']}"))
         for f in spec.get("card", []):
             if f.get("required") and not str(get(d.cfg, f["key"]) or "").strip():
-                out.append(f"{f['label']}: empty")
+                out.append(_("{label}: empty").format(label=f['label']))
         return out
 
     def _sf_crop_view(self, p, box, d, spec, pk):
@@ -1120,25 +1211,25 @@ class SlotForm:
         tx = ax1 + 20
         ty = y0 + 4
         face = cr.get("mode") == "face"
-        help_ = (("Drag a box around the face (the head, for a monster): it is sized and placed in the block by it.",
-                  "Click: the box moves there.", "Mouse wheel: bigger / smaller.") if face else
-                 ("Drag on the picture to draw the area to keep.", "Click a face: the area moves to it.",
-                  "Mouse wheel: bigger / smaller."))
+        help_ = ((_("Drag a box around the face (the head, for a monster): it is sized and placed in the block by it."),
+                  _("Click: the box moves there."), _("Mouse wheel: bigger / smaller.")) if face else
+                 (_("Drag on the picture to draw the area to keep."), _("Click a face: the area moves to it."),
+                  _("Mouse wheel: bigger / smaller.")))
         for line in help_:
             p.text(tx, ty, line, 9, fill=DIM, width=side, lines=3)
             ty += p.text_h(line, 9, "", side, 3) + 6
         if face:                                                # which way it looks: mirrored to look to the middle
             ty += 4
-            p.text(tx, ty, "It looks", 9, "semi", fill=WHITE)
+            p.text(tx, ty, _("It looks"), 9, "semi", fill=WHITE)
             ty += 18
             ty = self._sf_pills(p, tx, ty, side, ["L", "M", "R"], cr["opens"],
                                 lambda v: (cr.update(opens=v), self.redraw_later()), "sf-crop-opens", False,
-                                labels={"L": "Left", "M": "Front", "R": "Right"}) + 6
+                                labels={"L": _("Left"), "M": _("Front"), "R": _("Right")}) + 6
         ty = max(ty, y0 + 90)
-        for label, fn, k, main in ((("Use this face", lambda: self.sf_crop_done(d, spec, list(cr["box"])), "use", True),
-                                    ("No face", lambda: self.sf_crop_done(d, spec, None), "whole", False)) if face else
-                                   (("Use this area", lambda: self.sf_crop_done(d, spec, list(cr["box"])), "use", True),
-                                    ("Whole picture", lambda: self.sf_crop_done(d, spec, None), "whole", False))):
+        for label, fn, k, main in (((_("Use this face"), lambda: self.sf_crop_done(d, spec, list(cr["box"])), "use", True),
+                                    (_("No face"), lambda: self.sf_crop_done(d, spec, None), "whole", False)) if face else
+                                   ((_("Use this area"), lambda: self.sf_crop_done(d, spec, list(cr["box"])), "use", True),
+                                    (_("Whole picture"), lambda: self.sf_crop_done(d, spec, None), "whole", False))):
             b = (tx, ty, tx + side, ty + 40)
             hot = self.hover_key == f"sf-crop-{k}"
             p.pill(b, YELLOW + (255,) if main else (255, 255, 255, 70 if hot else 30), False)
@@ -1218,14 +1309,14 @@ class SlotForm:
             y += 34
         # back to the old form / the library
         if not dry:
-            lw = p.tw("Classic form", 9, "semi") + 40
-            self._small_pill(p, (x1 - lw, y, x1, y + 26), "Classic form",
+            lw = p.tw(_("Classic form"), 9, "semi") + 40
+            self._small_pill(p, (x1 - lw, y, x1, y + 26), _("Classic form"),
                              lambda: (self.sf_classic.add(d.stem), self.redraw_later()), "sf-classic")
-            lw2 = p.tw("Open the Library", 9, "semi") + 40
-            self._small_pill(p, (x1 - 8 - lw - lw2, y, x1 - 8 - lw, y + 26), "Open the Library",
+            lw2 = p.tw(_("Open the Library"), 9, "semi") + 40
+            self._small_pill(p, (x1 - 8 - lw - lw2, y, x1 - 8 - lw, y + 26), _("Open the Library"),
                              lambda: self.winfo_toplevel().switch("library"), "sf-lib")
-            self._t(p, x0, y + 13, "Click a picture (or +) to choose from the library; ‹ › under it = another picture "
-                                   "of the same one.", 8, fill=FAINT, anchor="w", width=x1 - 30 - lw - lw2 - x0, lines=1)
+            self._t(p, x0, y + 13, _("Click a picture (or +) to choose from the library; ‹ › under it = another picture "
+                                     "of the same one."), 8, fill=FAINT, anchor="w", width=x1 - 30 - lw - lw2 - x0, lines=1)
         y += 34
         return y - y0
 
@@ -1239,9 +1330,10 @@ class SlotForm:
             from Template_Generator import filters
             looks = [n for n, v in filters.load().get("looks", {}).items() if not n.startswith("_") and isinstance(v, dict)]
             default = up.get("look") or "None"
-            fields.append({"key": f"_upload.{col['id']}.look", "label": "Look",
+            fields.append({"key": f"_upload.{col['id']}.look", "label": _("Look"),
                            "options": [""] + [n for n in looks if n != up.get("look")] + (["None"] if up.get("look") else []),
-                           "labels": {"": f"{default} (template)" if default != "None" else "None (template)"},
+                           "labels": {"": _("{name} (template)").format(name=default) if default != "None"
+                                      else _("None (template)"), "None": _("None")},
                            "when": f"_upload.{col['id']}.pic"})
         return fields
 
@@ -1268,7 +1360,8 @@ class SlotForm:
                 if (v == "On") != on:
                     put(d.cfg, f["key"], cur + [f["toggle"]] if v == "On" else [n for n in cur if n != f["toggle"]])
                     self.tg_changed(d)
-            return self._sf_pills(p, x, y, w, ["On", "Off"], "On" if on else "Off", flip, key, dry)
+            return self._sf_pills(p, x, y, w, ["On", "Off"], "On" if on else "Off", flip, key, dry,
+                                  labels={"On": _("On"), "Off": _("Off")})
         opts = self._sf_opts(d, f)
         if opts:
             cur = str(get(d.cfg, f["key"]) or f.get("default", ""))      # (not set yet: the default)
@@ -1335,7 +1428,7 @@ class SlotForm:
                 self._hit(pb, lambda: self.sf_open(d, spec, col), key)
             y += ph + 6
             if not dry:
-                name = (it.get("short") or it["name"]) if it else ("not in the library" if layer else "—")
+                name = (it.get("short") or it["name"]) if it else (_("not in the library") if layer else "—")
                 more = it is not None and len(self.sf_pictures(d, spec, col, it)) > 1
                 self._t(p, (X + X1) / 2, y + 9, self.fit(name, 9, "semi", X1 - X - (44 if more else 0)), 9, "semi",
                         fill=WHITE if it else FAINT, anchor="center")
@@ -1377,17 +1470,18 @@ class SlotForm:
             ref = g or col
             if not _upload(d, ref).get("pic"):                # an uploaded picture: re-cropped, or thrown away
                 continue
-            what = f" ({lib.one(g['kind'])})" if g else ""
+            what = lib.one(g['kind']) if g else ""
+            del_label = _("Delete picture ({thing})").format(thing=what) if g else _("Delete picture")
             if (ref.get("upload") or {}).get("auto") is not None:     # placed by its face: the face can be redrawn
-                buttons = [("Adjust", lambda r=ref: self.sf_adjust(d, spec, r), "adjust", "crop"),
-                           ("Face", lambda r=ref: self.sf_face(d, spec, r), "face", "crop")]
+                buttons = [(_("Adjust"), lambda r=ref: self.sf_adjust(d, spec, r), "adjust", "crop"),
+                           (_("Face"), lambda r=ref: self.sf_face(d, spec, r), "face", "crop")]
                 if Path(_upload(d, ref)["pic"]).stem not in self.sf_names(d):   # (a template's own picture stays)
-                    buttons.append((f"Delete picture{what}", lambda r=ref: self.sf_delete_upload(d, spec, r),
+                    buttons.append((del_label, lambda r=ref: self.sf_delete_upload(d, spec, r),
                                     "del-up", "delete"))
             else:
-                buttons = ([] if g else [(f"Re-crop{what}", lambda g=g: self.sf_recrop(d, spec, col, g), "recrop",
+                buttons = ([] if g else [(_("Re-crop"), lambda g=g: self.sf_recrop(d, spec, col, g), "recrop",
                                           "crop")]
-                           ) + [(f"Delete picture{what}", lambda r=ref: self.sf_delete_upload(d, spec, r), "del-up",
+                           ) + [(del_label, lambda r=ref: self.sf_delete_upload(d, spec, r), "del-up",
                                  "delete")]
             if not dry:
                 x = X
@@ -1402,8 +1496,8 @@ class SlotForm:
             y += 26 + 8
         if col.get("insert") and not col["insert"].get("box") and _insert(d, col).get("pic"):   # the King: by hand
             if not dry:
-                lw = min(X1 - X, p.tw("Adjust", 9, "semi") + 48)
-                self._small_pill(p, (X, y, X + lw, y + 26), "Adjust", lambda: self.sf_adjust(d, spec, col),
+                lw = min(X1 - X, p.tw(_("Adjust"), 9, "semi") + 48)
+                self._small_pill(p, (X, y, X + lw, y + 26), _("Adjust"), lambda: self.sf_adjust(d, spec, col),
                                  f"sf:{col['id']}:adjust", "crop")
             y += 26 + 8
         tg = col.get("toggles")
@@ -1458,7 +1552,7 @@ class SlotForm:
     def _sf_pills(self, p, x, y, w, options, current, fn, key, dry, multi=False, labels=None) -> float:
         """Options wrapped on as many rows as needed; returns the y under them. labels: {value: name shown}."""
         gap, h = 4, 24
-        name = lambda o: str((labels or {}).get(o, o))
+        name = lambda o: _(str((labels or {}).get(o, o)))
         rows, row, rw = [], [], 0.0
         for o in options:
             ow = max(30, p.tw(name(o), 8, "semi") + 14)
@@ -1470,7 +1564,7 @@ class SlotForm:
         if row:
             rows.append(row)
         for r in rows:
-            extra = max(0.0, (w - sum(ow for _, ow in r) - gap * (len(r) - 1)) / len(r))
+            extra = max(0.0, (w - sum(ow for _o, ow in r) - gap * (len(r) - 1)) / len(r))
             bx = x
             for o, ow in r:
                 ww = ow + extra
@@ -1501,7 +1595,7 @@ class SlotForm:
             new["thumb"] = th = th.convert("RGBA")
         p.composite(th, p.K(x0 + pw / 2) - th.width // 2, p.K(y0 + pw / 2) - th.height // 2)
         X = x0 + pw + 30
-        p.text(X, y0 + 4, f"A new {one}: its name", 9, fill=DIM)
+        p.text(X, y0 + 4, _("A new {thing}: its name").format(thing=one), 9, fill=DIM)
         bw = 120
         ew = min(360, x1 - X - bw - 12)
         self.tg_entry(f"{d.stem}|sf-owner", (X, y0 + 24, X + ew, y0 + 54), new["name"],
@@ -1509,9 +1603,10 @@ class SlotForm:
         b = (X + ew + 12, y0 + 22, X + ew + 12 + bw, y0 + 56)
         hot = self.hover_key == "sf-owner-new"
         p.pill(b, (YELLOW + (255,)) if hot else (YELLOW + (225,)), False)
-        p.text((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, "Create", 10, "semi", fill=YELLOW_INK, anchor="center")
+        p.text((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, _("Create"), 10, "semi", fill=YELLOW_INK, anchor="center")
         self.hits.append((b, lambda: self.sf_owner(d, spec, None), "sf-owner-new"))
-        p.text(X, y0 + 74, f"Or add it to a {one} of the Library" + (" (likely ones first)" if new["matches"] else ""),
+        p.text(X, y0 + 74, (_("Or add it to a {thing} of the Library (likely ones first)") if new["matches"]
+                            else _("Or add it to a {thing} of the Library")).format(thing=one),
                9, fill=DIM, width=x1 - X, lines=1)
         likely = new["matches"]
         items = likely + sorted((i for i in lib.of_kind(pk["kind"]) if i not in likely),
@@ -1539,7 +1634,7 @@ class SlotForm:
             p.text(tx + TW / 2, ty + TH - 24, self.fit(it.get("short") or it["name"], 9, "semi", TW - 10), 9, "semi",
                    anchor="center")
             n = sum(len(v) for v in it.get("pictures", {}).values())
-            p.text(tx + TW / 2, ty + TH - 10, f"{n} picture{'s' if n != 1 else ''}", 7, fill=FAINT, anchor="center")
+            p.text(tx + TW / 2, ty + TH - 10, ngettext("{n} picture", "{n} pictures", n).format(n=n), 7, fill=FAINT, anchor="center")
             self.hits.append((b, lambda it=it: self.sf_owner(d, spec, it), key))
         if rows > rows_vis:
             th_ = max(30, (y1 - gy0) * rows_vis / rows)
@@ -1566,7 +1661,7 @@ class SlotForm:
                 hot = self.hover_key == "sf-pic-back"
                 self._rr(p, b, 12, (255, 255, 255, 40 if hot else 16), clip=False)
                 p.icon(tx + TW / 2, ty + TH / 2 - 14, "left", 18, WHITE if hot else DIM)
-                p.text(tx + TW / 2, ty + TH / 2 + 20, "Back to the list", 9, "semi", fill=WHITE if hot else DIM,
+                p.text(tx + TW / 2, ty + TH / 2 + 20, _("Back to the list"), 9, "semi", fill=WHITE if hot else DIM,
                        anchor="center", width=TW - 16, lines=1)
                 self.hits.append((b, lambda: (pk.update(step="item", item=None, scroll=0), self.slide(-1),
                                               self.redraw_later()), "sf-pic-back"))
@@ -1595,12 +1690,21 @@ class SlotForm:
         self.hits.append((box, lambda: None, None))
         p.glass(box, 16, tint=(22, 16, 58, 225))
         X, Y = x0 + 24, y0 + 18
-        title = (pk["title"] if pk["step"] == "item" else f"{pk['col']['label']}: placement"
-                 if pk["step"] == "adjust" else f"{pk['col']['label']}: the face"
-                 if pk["step"] == "crop" and pk["crop"].get("mode") == "face" else f"{pk['col']['label']}: the area to keep"
-                 if pk["step"] == "crop" else f"{pk['item']['name']}: which picture?"
-                 if pk["step"] == "pic" else f"New picture: which {library(spec['game']).one(pk['kind']).lower()}?"
-                 if pk["step"] == "owner" else f"{pk['item']['name']}: which type?")
+        step = pk["step"]
+        if step == "item":
+            title = pk["title"]
+        elif step == "adjust":
+            title = _("{label}: placement").format(label=pk['col']['label'])
+        elif step == "crop" and pk["crop"].get("mode") == "face":
+            title = _("{label}: the face").format(label=pk['col']['label'])
+        elif step == "crop":
+            title = _("{label}: the area to keep").format(label=pk['col']['label'])
+        elif step == "pic":
+            title = _("{name}: which picture?").format(name=pk['item']['name'])
+        elif step == "owner":
+            title = _("New picture: which {thing}?").format(thing=library(spec['game']).one(pk['kind']).lower())
+        else:
+            title = _("{name}: which type?").format(name=pk['item']['name'])
         p.text(X, Y, title, 13, "semi", width=x1 - X - 80, lines=1)
         p.rect((X + 1, Y + 30, X + 19, Y + 33), YELLOW + (255,))
         cx = x1 - 34
@@ -1610,7 +1714,7 @@ class SlotForm:
         self.hits.append(((cx - 16, Y - 2, cx + 16, Y + 30), self.sf_close, "sf-close"))
         ref = pk["gear"] or pk["col"]
         if pk["step"] == "item":                                # filter: this template's pictures only
-            label = "This template only"
+            label = _("This template only")
             fw = p.tw(label, 9, "semi") + 44
             fb = (cx - 32 - fw, Y, cx - 32, Y + 28)
             hot = self.hover_key == "sf-only"
@@ -1644,8 +1748,8 @@ class SlotForm:
                 self._sf_pic(p, lib, cands[0][1], (X, Y + 50, X + 220, Y + 270))
             cur = it.get("type") or get(d.cfg, pk["col"]["type"])
             tx, ty = X + 250, Y + 70
-            p.text(tx, ty - 6, "Its type in this card" + (" (pre-selected from the library)" if it.get("type") else
-                                                       " (remembered in the library)"), 9, fill=DIM)
+            p.text(tx, ty - 6, (_("Its type in this card (pre-selected from the library)") if it.get("type")
+                                   else _("Its type in this card (remembered in the library)")), 9, fill=DIM)
             ty += 22
             for t in lib.types:
                 b = (tx, ty, tx + 120, ty + 44)
@@ -1671,8 +1775,10 @@ class SlotForm:
         entries = [it for it in lib.of_kind(pk["kind"]) if (self.sf_all or usable(it)) and found(it)]
         items = new + ([] if words or (pk["col"].get("multi") and not pk["gear"]) else [None]) + entries
         if words and not entries:
-            p.text((X + x1 - 24) / 2, Y + 50 + (150 if new else 0) + 40, f"Nothing called “{pk['q'].strip()}”"
-                   + ("" if self.sf_all else " in this template (turn off “This template only” to see the rest)"),
+            p.text((X + x1 - 24) / 2, Y + 50 + (150 if new else 0) + 40,
+                   (_("Nothing called “{name}”") if self.sf_all else
+                    _("Nothing called “{name}” in this template (turn off “This template only” to see the rest)")
+                    ).format(name=pk['q'].strip()),
                    10, fill=DIM, anchor="center", width=x1 - 48 - X, lines=2)
         TW, TH, GAP = 112, 140, 10
         gy0 = Y + 50
@@ -1690,9 +1796,9 @@ class SlotForm:
                 hot = self.hover_key == key
                 self._rr(p, b, 12, YELLOW + ((90 if hot else 60),), clip=False)
                 p.icon(tx + TW / 2, ty + 50, "add" if it == "+file" else "\ue77f", 20, WHITE)
-                p.text(tx + TW / 2, ty + TH - 30, "New picture…" if it == "+file" else "Paste picture", 9, "semi",
+                p.text(tx + TW / 2, ty + TH - 30, _("New picture…") if it == "+file" else _("Paste picture"), 9, "semi",
                        anchor="center")
-                p.text(tx + TW / 2, ty + TH - 14, "from a file" if it == "+file" else "(Ctrl+V)", 7, fill=DIM,
+                p.text(tx + TW / 2, ty + TH - 14, _("from a file") if it == "+file" else "(Ctrl+V)", 7, fill=DIM,
                        anchor="center")
                 self.hits.append((b, lambda how=it[1:]: self.sf_new(d, spec, how), key))
                 continue
@@ -1706,7 +1812,7 @@ class SlotForm:
                 p.outline(b, 12, GOLD + (255,), 2)
             if it is None:
                 p.icon(tx + TW / 2, ty + 52, "close", 18, FAINT)
-                p.text(tx + TW / 2, ty + TH - 20, "None", 9, "semi", fill=DIM, anchor="center")
+                p.text(tx + TW / 2, ty + TH - 20, _("None"), 9, "semi", fill=DIM, anchor="center")
             else:
                 pic = up or (cands[0][1] if cands else lib.first_picture(it))
                 if pic:
@@ -1719,7 +1825,7 @@ class SlotForm:
                                     - im.height // 2)
                 p.text(tx + TW / 2, ty + TH - 24, self.fit(it.get("short") or it["name"], 9, "semi", TW - 10), 9,
                        "semi", fill=WHITE if ok else FAINT, anchor="center")
-                p.text(tx + TW / 2, ty + TH - 10, self.fit(it["name"] if ok else "not in this template", 7, "",
+                p.text(tx + TW / 2, ty + TH - 10, self.fit(it["name"] if ok else _("not in this template"), 7, "",
                                                            TW - 10), 7, fill=FAINT, anchor="center")
                 if it.get("type"):
                     tw = p.tw(it["type"], 7, "semi") + 12
@@ -1732,12 +1838,12 @@ class SlotForm:
                 armed = pk.get("del") == it["id"]
                 if armed:
                     self._rr(p, b, 12, (120, 20, 40, 200), clip=False)
-                    p.text(tx + TW / 2, ty + 44, "Delete?", 10, "semi", anchor="center")
-                    p.text(tx + TW / 2, ty + 62, "to the Recycle Bin", 7, fill=DIM, anchor="center", width=TW - 12,
+                    p.text(tx + TW / 2, ty + 44, _("Delete?"), 10, "semi", anchor="center")
+                    p.text(tx + TW / 2, ty + 62, _("to the Recycle Bin"), 7, fill=DIM, anchor="center", width=TW - 12,
                            lines=1)
                     yb = (tx + 12, ty + 80, tx + TW - 12, ty + 106)
                     p.pill(yb, (220, 50, 70, 255) if self.hover_key == dk + ":yes" else (200, 40, 60, 230))
-                    p.text(tx + TW / 2, ty + 93, "Delete", 9, "semi", anchor="center")
+                    p.text(tx + TW / 2, ty + 93, _("Delete"), 9, "semi", anchor="center")
                     self.hits.append((b, lambda: (pk.pop("del", None), self.redraw_later()), dk + ":no"))
                     self.hits.append((yb, lambda it=it: (pk.pop("del", None), self.sf_delete_entry(d, spec, it)),
                                       dk + ":yes"))

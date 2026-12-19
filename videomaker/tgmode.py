@@ -16,6 +16,7 @@ from .pages.common import APP_DIR
 from .launcher import Recordings
 from .tgpage import PANEL_TINT, TemplatePage
 from studio.canvaspage import CanvasPage
+from studio.i18n import _
 from studio.switcher import draw_switch
 
 
@@ -74,7 +75,7 @@ class TemplateMode(TemplatePage, CanvasPage, tk.Frame):
 
     def on_click(self, e):
         self.cv.focus_set()
-        fn, _, _ = self.hit(e)
+        fn, _k, _b = self.hit(e)
         if fn:
             fn()
 
@@ -141,21 +142,21 @@ class TemplateMode(TemplatePage, CanvasPage, tk.Frame):
         p.outline((SIDE_W / 2 - 25, cy - 25, SIDE_W / 2 + 25, cy + 25), 25, GOLD + (255,), 2)
         p.rect((0, cy - 16, 3, cy + 16), GOLD + (255,))
         p.icon(SIDE_W / 2, cy, "card", 16, WHITE)
-        p.text(SIDE_W / 2, cy + 31, "Templates", 8, fill=DIM, anchor="n")
+        p.text(SIDE_W / 2, cy + 31, _("Templates"), 8, fill=DIM, anchor="n")
 
         x0 = 128
-        title = "Template Generator"
+        title = _("Template Generator")
         p.text(x0 + 2, 34, title, 30, "semi", fill="#2a1f66")
         p.text(x0, 32, title, 30, "semi")
         stem, d = self.tg_current()
         band_w, band_h, by = 600, 36, 104
         p.paste(ribbon_band(p.K(band_w), p.K(band_h), p.K(90)), x0 - 10, by)
         if d is not None:
-            state = "generating…" if self.tg_rendering is d else "made" if d.made else "every template"
+            state = _("generating…") if self.tg_rendering is d else _("made") if d.made else _("every template")
             name = cs.output_path(d).stem
             parts = [d.title.title(), name if len(name) <= 44 else name[:42] + "…", state]
         else:
-            parts = ["Every template", "cards and thumbnails"]
+            parts = [_("Every template"), _("cards and thumbnails")]
         p.text(x0 - 10 + band_w / 2, by + band_h / 2, "    ✦    ".join(parts), 11, "semi", anchor="center")
 
         px0, py0, px1, py1 = 120, 160, w - 36, h - 140
@@ -163,10 +164,10 @@ class TemplateMode(TemplatePage, CanvasPage, tk.Frame):
         self.tg_panel(p, (px0, py0, px1, py1))
         self.notices(p, w, h, self.tg_notice(d))
         if self.tg_rendering is not None:
-            bx, by, bw, bh = self.big_button(p, w, h, "Generating…", lambda: None, False, "gen")
+            bx, by, bw, bh = self.big_button(p, w, h, _("Generating…"), lambda: None, False, "gen")
         else:
             ready = d is not None and not self.tg_reading and not self.sf_missing(d)
-            bx, by, bw, bh = self.big_button(p, w, h, "Generate", self.tg_generate if ready else lambda: None,
+            bx, by, bw, bh = self.big_button(p, w, h, _("Generate"), self.tg_generate if ready else lambda: None,
                                              ready, "gen")
 
         def open_out():

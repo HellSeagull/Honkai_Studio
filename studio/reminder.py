@@ -10,6 +10,8 @@ import tkinter as tk
 from PIL import Image, ImageDraw, ImageFilter, ImageTk
 
 from studio import appearance as ap
+from studio.i18n import _
+from studio.rounds import day_text
 from studio.look import DIM, FAINT, GOLD_HEX, UI, UI_SEMI, ICONS, WHITE, YELLOW_HEX, fit_text, font_of
 from studio.switcher import KEY, _rounded, _tint
 
@@ -90,8 +92,8 @@ class RoundReminder(tk.Toplevel):
         pad = 28
         # header: bell + title + close
         texts.append((K(pad), K(34), "", (ICONS, 18), YELLOW_HEX, "w"))
-        texts.append((K(pad + 34), K(34), "New round", (UI_SEMI, 18), WHITE, "w"))
-        texts.append((K(pad), K(66), fit_text("Time to record! Each round stays open until the date shown.", 10, "",
+        texts.append((K(pad + 34), K(34), fit_text(_("New round"), 18, "semi", K(W - 2 * pad - 90)), (UI_SEMI, 18), WHITE, "w"))
+        texts.append((K(pad), K(66), fit_text(_("Time to record! Each round stays open until the date shown."), 10, "",
                                               K(W - 2 * pad)), (UI, 10), DIM, "w"))
         cb = (W - 50, 16, W - 18, 48)
         if self.hover == "x":
@@ -107,15 +109,16 @@ class RoundReminder(tk.Toplevel):
             img.alpha_composite(bar, (K(pad - 8), K(y + 9)))
             tw = K(W - 2 * pad - 16)
             texts.append((K(pad + 6), K(y + 16), fit_text(it["label"], 12, "semi", tw), (UI_SEMI, 12), WHITE, "w"))
-            end = f"until {it['end']:%A %d %B, %H:%M}" if it.get("end") else "open now"
+            end = _("until {when}").format(when=f"{day_text(it['end'])}, {it['end']:%H:%M}") if it.get("end") \
+                else _("open now")
             texts.append((K(pad + 6), K(y + 36), fit_text(f"{it['game']}  ·  {end}", 9, "", tw), (UI, 9), DIM, "w"))
             y += ROW
         if len(self.items) > 4:
-            texts.append((K(pad), K(y + 4), f"and {len(self.items) - 4} more", (UI, 9), FAINT, "w"))
+            texts.append((K(pad), K(y + 4), _("and {n} more").format(n=len(self.items) - 4), (UI, 9), FAINT, "w"))
             y += 22
         # buttons: Got it (yellow pill) and Later
         y += 14
-        later = f"Remind me in {self.every} min"
+        later = _("Remind me in {n} min").format(n=self.every)
         lw = 40 + font_of(10, "semi").measure(later) / self.k
         gw = 150
         gx1 = W - pad
@@ -126,9 +129,9 @@ class RoundReminder(tk.Toplevel):
         self.hits.append((lb, lambda: self.close(False), "later"))
         _tint(img, tuple(K(v) for v in gb), (255, 225, 74, 255) if self.hover != "ok" else (255, 236, 120, 255), K(23))
         texts.append((K(gb[0] + 30), K((gb[1] + gb[3]) / 2), "", (ICONS, 12), "#1c1838", "center"))
-        texts.append((K(gb[0] + 52), K((gb[1] + gb[3]) / 2), "Got it", (UI_SEMI, 12), "#1c1838", "w"))
+        texts.append((K(gb[0] + 52), K((gb[1] + gb[3]) / 2), fit_text(_("Got it"), 12, "semi", K(gw - 70)), (UI_SEMI, 12), "#1c1838", "w"))
         self.hits.append((gb, lambda: self.close(True), "ok"))
-        texts.append((K(pad), K(y + 23), fit_text("Enter = got it · Esc = later", 8, "", K(lb[0] - pad - 8)),
+        texts.append((K(pad), K(y + 23), fit_text(_("Enter = got it · Esc = later"), 8, "", K(lb[0] - pad - 8)),
                       (UI, 8), FAINT, "w"))
         # rounded corners: outside = the transparent key colour
         out = Image.new("RGBA", img.size, KEY)
@@ -157,7 +160,7 @@ class RoundReminder(tk.Toplevel):
         self.set_hover(self.hit(e)[1])
 
     def on_click(self, e):
-        fn, _ = self.hit(e)
+        fn, _key = self.hit(e)
         if fn:
             fn()
 

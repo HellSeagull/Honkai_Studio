@@ -10,20 +10,23 @@ import tkinter as tk
 
 from PIL import Image, ImageDraw, ImageFilter, ImageGrab, ImageTk
 
-# key: (name, glyph, one line)
+from studio.i18n import N_, _, ngettext
+from studio.look import fit_text
+
+# key: (name, glyph, one line); names and lines stay English here (N_): shown through mode_name() / _()
 MODES = {
-    "video": ("Video Maker", "", "Recordings, card, clips, music, render"),
-    "cutout": ("BG Remover", "", "Cut-outs, upscaled to 1080p / 2K / 4K"),
-    "cards": ("Card Maker", "", "Star Rail character cards"),
-    "musicvideo": ("Music Video", "\ue8d6", "A song + videos: beat cuts, visualizer, lyrics"),
-    "templates": ("Template Generator", "", "Every card and thumbnail template"),
-    "study": ("Phase Study", "\ue9d9", "Label fight phases, teach auto-detect"),
-    "history": ("Score History", "\ue9d2", "Your scores per boss, run after run"),
-    "week": ("This week", "\ue787", "Open rounds, resets and what you've posted"),
-    "library": ("Library", "\ue8b9", "Characters, bosses, gear: the pictures of the cards"),
-    "looks": ("Looks", "\ue790", "Colour filters, shadows, glows and outlines of card pictures"),
-    "editor": ("Template Editor", "\ue70f", "Draw card templates without GIMP: picture slots, texts, images"),
-    "settings": ("Settings", "", "Look, folders, Recorder hotkeys, setup"),
+    "video": (N_("Video Maker"), "", N_("Recordings, card, clips, music, render")),
+    "cutout": (N_("BG Remover"), "", N_("Cut-outs, upscaled to 1080p / 2K / 4K")),
+    "cards": (N_("Card Maker"), "", N_("Star Rail character cards")),
+    "musicvideo": (N_("Music Video"), "\ue8d6", N_("A song + videos: beat cuts, visualizer, lyrics")),
+    "templates": (N_("Template Generator"), "", N_("Every card and thumbnail template")),
+    "study": (N_("Phase Study"), "\ue9d9", N_("Label fight phases, teach auto-detect")),
+    "history": (N_("Score History"), "\ue9d2", N_("Your scores per boss, run after run")),
+    "week": (N_("This week"), "\ue787", N_("Open rounds, resets and what you've posted")),
+    "library": (N_("Library"), "\ue8b9", N_("Characters, bosses, gear: the pictures of the cards")),
+    "looks": (N_("Looks"), "\ue790", N_("Colour filters, shadows, glows and outlines of card pictures")),
+    "editor": (N_("Template Editor"), "\ue70f", N_("Draw card templates without GIMP: picture slots, texts, images")),
+    "settings": (N_("Settings"), "", N_("Look, language, folders, Recorder hotkeys, setup")),
 }
 MODE_KEYS = list(MODES)
 SIMPLE = ("video", "week")           # the Simple list (Settings is always shown, after the rest); every other mode is Advanced
@@ -32,7 +35,7 @@ DIVIDER_BEFORE = "settings"          # a line between the tools and Settings
 FOLD_ROW = 44
 ADV_ROW = 34                         # an Advanced mode: one compact line (icon + name)
 TOOLS = {   # separate programs, started from the panel
-    "recorder": ("Recorder", "", "Tray recorder"),
+    "recorder": (N_("Recorder"), "", N_("Tray recorder")),
 }
 CHEVRON = ""
 ICONS = "Segoe Fluent Icons"
@@ -42,6 +45,11 @@ GOLD = (246, 215, 122)
 KEY = "#010203"                      # transparent colour of the panel's corners
 SIDE_W = 84
 SS = 3
+
+
+def mode_name(key: str) -> str:
+    """A mode's name in the interface language (window title, switcher, error dialogs)."""
+    return _(MODES[key][0]) if key in MODES else key
 
 
 def draw_switch(view, p, mode: str):
@@ -90,6 +98,12 @@ def set_advanced_open(val: bool):
         STATE.write_text(json.dumps({**_state(), "advanced_open": bool(val)}, indent=2), encoding="utf-8")
     except OSError:
         pass
+
+
+def font_px(s: str, font) -> int:
+    """Width in pixels of s in a (family, size) font of the panel."""
+    from studio.look import font_of
+    return font_of(font[1], "semi" if font[0] == UI_SEMI else "").measure(s)
 
 
 def _rounded(size, r) -> Image.Image:
@@ -201,6 +215,7 @@ class Flyout(tk.Toplevel):
         texts = []
         self.rows = []
         texts.append((K(20), K(24), "HONKAI STUDIO", (UI_SEMI, 8), FAINT, "w"))
+        fit = lambda s, font, w: fit_text(s, font[1], "semi" if font[0] == UI_SEMI else "", K(w))   # noqa: E731
         y = self.TOP
         for kind, key in self.layout:
             if kind == "rule":
@@ -217,13 +232,17 @@ class Flyout(tk.Toplevel):
                 cy = y + (FOLD_ROW - 6) / 2
                 texts.append((K(40), K(cy), "\ue70d" if not self.open else "\ue70e", (ICONS, 11),
                               YELLOW_HEX if hot else DIM, "center"))
-                texts.append((K(72), K(cy), "ADVANCED", (UI_SEMI, 8), WHITE if hot else FAINT, "w"))
                 n = len(ADVANCED)
-                texts.append((K(self.W - 22), K(cy), f"{n} more modes" if not self.open else "fold",
-                              (UI, 8), DIM if hot else FAINT, "e"))
+                more = ngettext("{n} more mode", "{n} more modes", n).format(n=n) if not self.open else _("fold")
+                more = fit(more, (UI, 8), (self.W - 22 - 72) / 2)
+                mw = font_px(more, (UI, 8)) / k
+                texts.append((K(72), K(cy), fit(_("ADVANCED"), (UI_SEMI, 8), self.W - 22 - 72 - mw - 10), (UI_SEMI, 8),
+                              WHITE if hot else FAINT, "w"))
+                texts.append((K(self.W - 22), K(cy), more, (UI, 8), DIM if hot else FAINT, "e"))
                 y += FOLD_ROW
                 continue
             name, glyph, line = MODES[key]
+            name, line = _(name), _(line)
             if kind == "adv":
                 box = (8, y, self.W - 8, y + ADV_ROW - 4)
                 self.rows.append((box, "mode", key))
@@ -238,7 +257,7 @@ class Flyout(tk.Toplevel):
                     img.alpha_composite(_ring(d, GOLD + (255,), 2), (K(40) - d // 2, K(cy) - d // 2))
                     img.alpha_composite(Image.new("RGBA", (K(3), K(18)), GOLD + (255,)), (K(8), K(cy - 9)))
                 texts.append((K(40), K(cy), glyph, (ICONS, 11), YELLOW_HEX if hot else WHITE, "center"))
-                texts.append((K(66), K(cy), name, (UI_SEMI, 10), WHITE, "w"))
+                texts.append((K(66), K(cy), fit(name, (UI_SEMI, 10), self.W - 8 - 66 - 10), (UI_SEMI, 10), WHITE, "w"))
                 y += ADV_ROW
                 continue
             box = (8, y, self.W - 8, y + self.ROW - 6)
@@ -256,13 +275,14 @@ class Flyout(tk.Toplevel):
                 bar = Image.new("RGBA", (K(3), K(26)), GOLD + (255,))
                 img.alpha_composite(bar, (K(8), K(cy - 13)))
             texts.append((K(cx), K(cy), glyph, (ICONS, 15), YELLOW_HEX if hot else WHITE, "center"))
-            texts.append((K(72), K(cy - 9), name, (UI_SEMI, 11), WHITE, "w"))
-            texts.append((K(72), K(cy + 11), line, (UI, 8), DIM if (hot or active) else FAINT, "w"))
+            texts.append((K(72), K(cy - 9), fit(name, (UI_SEMI, 11), self.W - 8 - 72 - 10), (UI_SEMI, 11), WHITE, "w"))
+            texts.append((K(72), K(cy + 11), fit(line, (UI, 8), self.W - 8 - 72 - 10), (UI, 8),
+                          DIM if (hot or active) else FAINT, "w"))
             y += self.ROW
         y += 8
         line = Image.new("RGBA", (K(self.W - 40), max(1, K(1))), (255, 255, 255, 40))
         img.alpha_composite(line, (K(20), K(y)))
-        texts.append((K(20), K(y + 18), "ALSO OPEN", (UI_SEMI, 8), FAINT, "w"))
+        texts.append((K(20), K(y + 18), fit(_("ALSO OPEN"), (UI_SEMI, 8), self.W - 40), (UI_SEMI, 8), FAINT, "w"))
         y += 32
         for key, (name, glyph, line_) in TOOLS.items():
             box = (8, y, self.W - 8, y + self.TOOL_ROW - 4)
@@ -272,6 +292,8 @@ class Flyout(tk.Toplevel):
                 _tint(img, tuple(K(v) for v in box), (255, 255, 255, 30), K(10))
             cy = y + (self.TOOL_ROW - 4) / 2
             texts.append((K(40), K(cy), glyph, (ICONS, 12), YELLOW_HEX if hot else DIM, "center"))
+            name = fit(_(name), (UI, 10), (self.W - 22 - 72) * 0.5)
+            line_ = fit(_(line_), (UI, 8), self.W - 22 - 72 - font_px(name, (UI, 10)) / k - 12)
             texts.append((K(72), K(cy), name, (UI, 10), WHITE, "w"))
             texts.append((K(self.W - 22), K(cy), line_, (UI, 8), DIM if hot else FAINT, "e"))
             y += self.TOOL_ROW

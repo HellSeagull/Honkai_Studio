@@ -72,7 +72,7 @@ Not in the 10 minutes: your own `.xcf` templates (GIMP 3), the Library "From gam
 
 ## Video Maker
 
-Builds **intro + content clips + outro** with music, cutting each clip by rules picked from its file name and its preset (SUPERSTRING, MEMORIAL, STARWARD, ANOMALY).
+Builds **intro + content clips + outro** with music, cutting each clip by rules picked from its file name and its preset (SUPERSTRING, MEMORIAL, STARWARD, ANOMALY, ODYSSEY).
 - In the app: **Recordings** → **Make project** → **Clips** → **Music** → **Render** → **Done** (the pages below).
 - Folder import: `intro*` → Intro, `outro*` → Outro, other videos (MKV, MP4…) → Content in name order, WAV/MP3 → Music. The preset comes from the folder name. Output: `<preset>.mp4` in the Windows Videos folder (its `.txt` next to it), overwritten without asking.
 - You can also add, remove and reorder files by hand on the Clips page; the project is saved as a `.vmproj`.
@@ -181,7 +181,7 @@ audit of the project). About 6 uploads a day fit in the free allowance.
 - All cuts, music and descriptions are in **`rules.json`**: edit them with ✎ on the Clips / Music pages, or in any editor. Settings files (rules.json, user_settings.json, the recorder's config, `descriptions.json`) are **watched**: a change is used within a second. Order checked: `name_rules` (cuts in the file name, e.g. `boss_cut5-15.mkv`), the preset's `rules`, `fallback_rules` (full clip).
 - **Codec**: default **av1-gpu, CRF 23** (RTX 40 or newer; otherwise x264 by itself). AV1 plays on YouTube, VLC, Chrome / Edge and Windows 11, but doesn't open in old editors: pick `x264` then.
 - **YouTube description**: every render writes `<output>.txt` (title, card text, intro / outro / music links, timecodes, hashtags, then the **tags**). Your own links (`channel_url`, `intro_url`, `outro_url`) go in `user_settings.json`.
-- **Phases**: SUPERSTRING gets one timecode per fight phase; MEMORIAL, STARWARD and ANOMALY one per content clip.
+- **Phases**: SUPERSTRING gets one timecode per fight phase; MEMORIAL, STARWARD, ANOMALY and ODYSSEY one per content clip.
 
 Details (rule fields, music rules, title templates, tags, team lines): [docs/description-and-rules.md](description-and-rules.md).
 
@@ -231,6 +231,7 @@ Pillow:
 | Starter Memorial | Memorial Arena (Hi3rd) | per fight: 3 valkyries, Astral Op, boss | names, ranks, boss name and rank, score | `<boss>_<score>_…` (3 fights) |
 | Starter Starward | Starward (Star Rail) | game mode badge, 3 characters, 3 bosses | game mode, title, per fight score and cost | `<mode>_Starward_<n>.png` + `.jpg` |
 | Starter Anomaly | Anomaly (Star Rail) | 3 splash arts, King | title, version / week, King, cycles | `Anomaly Arbitration_<ISO week>.png` + `.jpg` |
+| Starter Odyssey | Odyssey (Star Rail 5.0) | per team: 4 characters (up to 6 teams) | difficulty (1–4: 2 / 3 / 4 / 6 team rows shown), title, version (at the top of the page), per team name and score (beside the team's title), per character name (filled from the picked character), Eidolon (E0–E6 pills), picture cut around the face | `Odyssey_Difficulty <n>.png` + `.jpg` |
 | Starter Thumbnail | YouTube thumbnail, 1280×720 (Hi3rd) | character, boss | rank, score, boss / difficulty | `Thumbnail_<boss>_<n>.jpg` |
 
 They are pre-filled like the GIMP ones: scores, boss names, cycles and the game mode from the recordings, the version /

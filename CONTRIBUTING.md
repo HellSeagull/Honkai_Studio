@@ -40,7 +40,8 @@ There is no test suite.
 
 1. `rules.json`: add the preset (cuts, music, description, tags). Titles and tags can be overridden per user in
    Settings > Presets.
-2. `Template_Generator/modes/<MODE>/mode.json`: the Card page's slot columns.
+2. `Template_Generator/modes/<MODE>/mode.json`: the Card page's slot columns of a GIMP template (it names that
+   template). A JSON template doesn't need one: its slots are its columns.
 3. A template: a JSON template in `Template_Generator/templates/<Name>/template.json` (format in
    `docs/template-format.md`; draw it in the Template Editor mode). Starter templates are tracked as `Starter_*`.
 4. Description and phase text: `docs/description-and-rules.md`.

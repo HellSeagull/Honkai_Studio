@@ -281,8 +281,10 @@ def all_values(cfg: dict, values: dict, card_path: str | None, parts: list[str],
                team_line: str = "", chapters: str = "") -> dict:
     """Every value a title / description template can use: rules.json's description_vars, the game's values,
     the card's own ({version} {round} {week}) and its fights ({rankN} {bossN} {scoreN}). One place for all."""
-    return {**values, **title_values(cfg, team_line, chapters),
-            **game_values(cfg, card_path), **fight_values(cfg, card_path, parts)}
+    tv = title_values(cfg, team_line, chapters)
+    if values.get("difficulty"):                  # counted from the character cards (compose): it wins
+        tv.pop("difficulty", None)
+    return {**values, **tv, **game_values(cfg, card_path), **fight_values(cfg, card_path, parts)}
 
 
 def title_line(cfg: dict, values: dict, card_path: str | None, team_line: str = "", chapters: str = "") -> str:
@@ -297,7 +299,9 @@ def title_values(cfg: dict, team_line: str, chapters: str) -> dict:
     {version} {week} ...  the game's values in the Template Generator (edited at the top of its YouTube page)
     {mains}               the characters on the thumbnail: its team line "Acheron | Cyrene | Aha" -> Acheron, Cyrene, Aha
     {total}               the sum of the chapters' scores ("- 40000 pts" x 3 -> 120000)
-    {cycles}              the sum of the chapters' cycles ("- 0 Cycle" x 3 -> 0)"""
+    {cycles}              the sum of the chapters' cycles ("- 0 Cycle" x 3 -> 0)
+    {difficulty}          (presets with "teams_by_difficulty", Odyssey) the difficulty whose team count is the team
+                          line's number of lines (one per team)"""
     if not cfg.get("game"):
         return {}
     out = stored_values(cfg, cfg["game"])
@@ -306,7 +310,20 @@ def title_values(cfg: dict, team_line: str, chapters: str) -> dict:
     out["total"] = str(sum(pts)) if pts else ""
     cyc = [int(m[1]) for l in chapters.split("\n") if (m := CYCLES.search(l))]
     out["cycles"] = str(sum(cyc)) if cyc else ""
+    if cfg.get("teams_by_difficulty") and team_line.strip():
+        out["difficulty"] = difficulty_of(cfg, len([l for l in team_line.split("\n") if l.strip()]))
     return out
+
+
+def difficulty_of(cfg: dict, teams: int) -> str:
+    """The difficulty of a preset with "teams_by_difficulty" ({"1": 2, "2": 3, …}: teams each difficulty asks for)
+    that `teams` teams make: the one asking exactly that many, else the lowest asking more; "" if none."""
+    by = {str(k): int(v) for k, v in (cfg.get("teams_by_difficulty") or {}).items()}
+    if teams <= 0 or not by:
+        return ""
+    exact = [k for k, n in by.items() if n == teams]
+    more = sorted((n, k) for k, n in by.items() if n > teams)
+    return exact[0] if exact else more[0][1] if more else ""
 
 
 def card_character(path: str, entries: dict | None = None) -> tuple[str, str]:
@@ -636,6 +653,12 @@ def compose(clips, card_path: str | None, cfg: dict, values: dict, urls: list[st
     team_line = cfg.get("team_size") and len(card) >= 2 and not is_chapters(card[1]) \
         and "http" not in card[1] and not card[1].startswith("#")
     tline, tchap = (card[1] if team_line else ""), (card[chap] if chap is not None else "")
+    if cfg.get("teams_by_difficulty") and cfg.get("team_size") and not values.get("difficulty"):
+        # the difficulty played = the teams the character cards make (24 cards, 4 a team: 6 teams -> difficulty 4)
+        cards = [c for c in clips if c.section == "characters"]
+        got = difficulty_of(cfg, len(cards) // int(cfg["team_size"]))
+        if got:
+            values = {**values, "difficulty": got}
     tvals = all_values(cfg, values, card_path, parts, tline, tchap)
     title = title_line(cfg, values, card_path, tline, tchap)
     if chap is not None:

@@ -9,6 +9,7 @@
     "Template_Thumbnail_MA": "{teams}\n\n{tags} #honkaiimpact3rd #hi3",
     "Starter_Anomaly": "{teams}\n\n{tags} #honkaistarrail #hsr",
     "Starter_Memorial": "{teams}\n\n{tags} #honkaiimpact3rd #hi3",
+    "Starter_Odyssey": "Honkai Star Rail : Odyssey Difficulty {difficulty} v{version}\n\n{teams}\n\n{tags} #honkaistarrail #odyssey #hsr",
     "Starter_Starward": "{teams}\n\n{tags} #honkaistarrail #hsr",
     "Starter_Superstring": "{teams}\n\n{tags} #honkaiimpact3rd #hi3"
   },

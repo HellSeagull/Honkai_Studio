@@ -155,7 +155,7 @@ def clip_thumb(path: str, at: float) -> str:
 
 
 PRESET_NAMES = {"MEMORIAL": "Memorial Arena", "SUPERSTRING": "Superstring", "STARWARD": "Starward",
-                "ANOMALY": "Anomaly Arbitration"}
+                "ANOMALY": "Anomaly Arbitration", "ODYSSEY": "Odyssey"}
 
 
 class ProjectPage:

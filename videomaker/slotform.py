@@ -313,6 +313,7 @@ def _default_area(size, aspect) -> list:
 
 class SlotForm:
     sf_pick: dict | None = None
+    sf_note: str = ""                    # said once the pick is done (the face search of a "face" slot)
     sf_all: bool = False                 # picker: also show what is not in this template
     sf_classic: set = set()
 
@@ -326,9 +327,19 @@ class SlotForm:
     def sf_columns(spec) -> list:
         return [c for r in spec.get("rows", [{"columns": spec.get("columns", [])}]) for c in r["columns"]]
 
+    @staticmethod
+    def sf_visible(d, spec, item) -> bool:
+        """False for a column / field whose layer a "when" of the template hides (json templates: e.g. the teams a
+        lower difficulty doesn't have). Its values stay in the config, just not shown nor required."""
+        when = item.get("show_when")
+        if not when:
+            return True
+        from Template_Generator import jsontemplate
+        return jsontemplate.visible(spec["template"], d.cfg, when)
+
     # -- pictures (loaded in the background, then the page repaints)
-    def sf_thumb(self, lib: Library, rel: str, px: int):
-        key = (lib.game, rel)
+    def sf_thumb(self, lib: Library, rel: str, px: int, crop=None):
+        key = (lib.game, rel, tuple(crop)) if crop else (lib.game, rel)     # (crop: an area kept, 0..1)
         base = _thumbs.get(key)
         if base is None:
             with _lock:
@@ -340,7 +351,7 @@ class SlotForm:
             if time.time() - base < 3:
                 return False
             _thumbs.pop(key, None)
-            return self.sf_thumb(lib, rel, px)
+            return self.sf_thumb(lib, rel, px, crop)
         sk = (key, px)
         im = _thumbs.get(sk)
         if im is None:
@@ -351,7 +362,14 @@ class SlotForm:
 
     def _sf_load(self, lib, key):
         try:
-            im = lib.thumb(key[1], 256)
+            if len(key) > 2:                            # the area kept of it, from a bigger copy (sharper)
+                from Template_Generator import facecrop
+                im = lib.thumb(key[1], 1024)
+                if im is not None:
+                    im = facecrop.cut(im, [v * im.size[i % 2] for i, v in enumerate(key[2])])
+                    im.thumbnail((256, 256), Image.LANCZOS)
+            else:
+                im = lib.thumb(key[1], 256)
         except Exception:
             im = None
         finally:
@@ -360,12 +378,12 @@ class SlotForm:
         _thumbs[key] = im if im is not None else time.time()
         self.calls.put(self.redraw_later)
 
-    def _sf_pic(self, p, lib, rel, box):
+    def _sf_pic(self, p, lib, rel, box, crop=None):
         x0, y0, x1, y1 = box
         b0, b1 = self.tg_band
         if self.tg_dry or y1 <= b0 or y0 >= b1:
             return
-        im = self.sf_thumb(lib, rel, p.K(min(x1 - x0, y1 - y0)))
+        im = self.sf_thumb(lib, rel, p.K(min(x1 - x0, y1 - y0)), crop)
         if im:
             px, py = p.K((x0 + x1) / 2) - im.width // 2, p.K((y0 + y1) / 2) - im.height // 2
             top, bottom = max(0, p.K(b0) - py), min(im.height, p.K(b1) - py)   # only the part inside the band
@@ -473,6 +491,38 @@ class SlotForm:
         up.update(pic=rel, game=game)
         if col["upload"].get("mark"):                          # the template knows a picture is there (weapon sync)
             put(d.cfg, col["upload"]["mark"], True)
+        if col["upload"].get("area_only") and col["upload"].get("face") is not None:
+            self._sf_face_area(d, col)
+
+    def _sf_face_area(self, d, col):
+        """A slot that shows its picture cut around the face (template.json "face"): the area is found and kept in
+        the card's settings (_upload.<slot>.crop); the picture file itself is never changed."""
+        from Template_Generator import jsontemplate
+        up = _upload(d, col)
+        up.pop("crop", None)
+        aspect = _tile_aspect(col["upload"])
+        if not aspect:
+            return
+        self.message = _("Finding the face…")
+        try:
+            self.redraw()
+            self.update_idletasks()
+        except Exception:
+            pass
+        try:
+            area = jsontemplate.face_area(up.get("game") or "", up["pic"], aspect, _framing(col["upload"]))
+        except Exception:
+            area = None
+        self.message = ""
+        if area:
+            up["crop"] = area
+            self.sf_note = _("{name}: cut around the face (Re-crop to change it).").format(name=Path(up['pic']).stem)
+
+    def _sf_show_note(self):
+        """After a pick: what the face search found, as the page's message (tg_changed clears the message)."""
+        note, self.sf_note = self.sf_note, ""
+        if note:
+            self.message = note
 
     def sf_delete_entry(self, d, spec, it):
         """Any entry of the picker: its pictures of this template's style go to the Recycle Bin (columns showing
@@ -664,6 +714,7 @@ class SlotForm:
                 self._sf_set_value(d, col["value"], it["name"])
             if col.get("name"):
                 text = it.get("short") if col.get("name_from") == "short" else (
+                    it.get("short") or it.get("name", "")) if col.get("name_from") == "shown" else (
                     it["name"] if it.get("name") and it["name"] != it.get("short") else "")
                 if text:
                     put(d.cfg, col["name"], text)
@@ -675,7 +726,15 @@ class SlotForm:
                 return self.redraw_later()
         if up and (ref.get("upload") or {}).get("auto") is not None and self.sf_face(d, spec, ref, only_unknown=True):
             return
+        u = ref.get("upload") or {}
+        if up and u.get("area_only") and u.get("face") is not None and not _upload(d, ref).get("crop"):
+            self.sf_pick = None                                  # no face found: the user draws the area, as Memorial
+            self.tg_changed(d)
+            self.sf_recrop(d, spec, col, gear)
+            self.message = _("No face found: draw the area to keep on the picture, or click the face.")
+            return
         self._sf_done(d)
+        self._sf_show_note()
 
     # -- a description value tied to the column ({king}): set by the pick, and the pick pre-filled from it
     def _sf_value(self, d, key) -> str:
@@ -780,7 +839,7 @@ class SlotForm:
         col = pk["gear"] or pk["col"]
         u = col.get("upload") or {}
         aspect = _tile_aspect(u)
-        if new["face"] and u.get("face") and aspect:          # cut around the face now, as the template's own
+        if new["face"] and u.get("face") and aspect and not u.get("area_only"):   # cut around the face now
             from Template_Generator import facecrop
             self.message = _("Finding the face…")
             self.redraw()
@@ -857,6 +916,20 @@ class SlotForm:
         u = (gear or col)["upload"]
         aspect = _tile_aspect(u)
         self.sf_open(d, spec, col, gear)
+        if u.get("area_only"):                                 # the area is a setting: drawn on the picture itself
+            if full.exists():
+                try:
+                    im = Image.open(path)
+                    im.load()
+                except OSError:
+                    pass
+            W, H = im.size
+            box = [v * (W, H)[i % 2] for i, v in enumerate(up["crop"])] if up.get("crop") else None
+            self.sf_pick.update(step="crop", crop={"im": im, "name": "", "aspect": aspect, "rel": up["pic"],
+                                                   "game": up.get("game") or spec["game"], "area_only": True,
+                                                   "box": box or _default_area(im.size, aspect)})
+            self.message = _("Draw the area to keep on the picture, or click the face.")
+            return
         box = up.get("area") if full.exists() else None       # the area used last
         if box is None and u.get("face"):
             from Template_Generator import facecrop
@@ -1081,6 +1154,16 @@ class SlotForm:
         if cr.get("mode") == "face":
             return self.sf_face_done(d, box)
         im = cr["im"]
+        if cr.get("area_only"):                                # kept in the settings, the picture stays as it is
+            up = _upload(d, pk["gear"] or pk["col"], True)
+            if box:
+                W, H = im.size
+                up["crop"] = [round(min(max(v / (W, H)[i % 2], -1.0), 2.0), 5) for i, v in enumerate(box)]
+            else:
+                up["crop"] = None                              # the whole picture, on purpose
+            self._sf_done(d)
+            self.message = _("{name}: re-cropped.").format(name=Path(cr["rel"]).name)
+            return
         if cr["rel"] is None:                                  # a new upload
             return self._sf_save_new(d, spec, im, cr["name"], box, " " + _("Area cropped.") if box else "", cr.get("item"))
         lib = library(cr["game"])
@@ -1125,6 +1208,7 @@ class SlotForm:
                 new = rels[(rels.index(cur) + step) % len(rels)] if cur in rels else rels[0]
                 self.sf_put_upload(d, ref, new, spec["game"])
                 self.tg_changed(d)
+                self._sf_show_note()
             return
         cands = [l for l, _r in pics]
         if layer in cands and len(cands) > 1:
@@ -1165,14 +1249,26 @@ class SlotForm:
             return []
         out = []
         for col in self.sf_columns(spec):
+            if not self.sf_visible(d, spec, col):
+                continue
             if col.get("required", not col.get("multi")) and not self.sf_layers(d, col):
                 out.append(_("{label}: not chosen").format(label=col['label']))
             for f in col.get("fields", []):
                 if f.get("when") and not get(d.cfg, f["when"]):
                     continue
+                if not self.sf_visible(d, spec, f):
+                    continue
                 if f.get("required") and not str(get(d.cfg, f["key"]) or "").strip():
                     out.append(_("{label}: empty").format(label=f"{col['label']} {f['label']}"))
+        for row in spec.get("rows", []):                    # a row's own fields (on its title line)
+            if not any(self.sf_visible(d, spec, c) for c in row["columns"]):
+                continue
+            for f in row.get("fields", []):
+                if self.sf_visible(d, spec, f) and f.get("required") and not str(get(d.cfg, f["key"]) or "").strip():
+                    out.append(_("{label}: empty").format(label=f"{row.get('label', '')} {f['label']}".strip()))
         for f in spec.get("card", []):
+            if not self.sf_visible(d, spec, f):
+                continue
             if f.get("required") and not str(get(d.cfg, f["key"]) or "").strip():
                 out.append(_("{label}: empty").format(label=f['label']))
         return out
@@ -1267,16 +1363,27 @@ class SlotForm:
 
     # ------------------------------------------------------------------ drawing (inside the form's scroll)
     def sf_draw(self, p, x0, y0, x1, d, spec, dry=False) -> float:
-        """Every row of slot columns, then the card-wide fields; returns the height."""
+        """Every row of slot columns, then the card-wide fields; returns the height. "card_top" (template.json
+        "form_top"): the card-wide fields and the Classic form / Open the Library buttons come first, at the top."""
         lib = library(spec["game"])
+        top = bool(spec.get("card_top"))
         y = y0
+        card = [f for f in spec.get("card", []) if self.sf_visible(d, spec, f)]
+        if top:
+            bw = self._sf_buttons(p, x1, y, d, dry)
+            y = self._sf_card_fields(p, x0, y, x1 - bw - 24, d, card, dry) if card else y + 34
         rows = spec.get("rows") or [{"label": "", "columns": spec.get("columns", [])}]
         for row in rows:
-            if row.get("label"):
+            cols = [c for c in row["columns"] if self.sf_visible(d, spec, c)]
+            if not cols:
+                continue
+            head = [f for f in row.get("fields", []) if self.sf_visible(d, spec, f)]
+            if head:                                # the row's title, its own fields beside it (team name, score)
+                y = self._sf_row_head(p, x0, y, x1, d, row, head, dry)
+            elif row.get("label"):
                 if not dry:
                     self._t(p, x0 + 2, y, row["label"].upper(), 9, "semi", fill=GOLD_HEX)
                 y += 22
-            cols = row["columns"]
             if not dry:
                 for c in cols:
                     self.sf_prefill(d, spec, lib, c)
@@ -1290,35 +1397,63 @@ class SlotForm:
                     self._rr(p, (cx, y, cx + cw, y + hgt), 14, (255, 255, 255, 13))
                     self._sf_col(p, cx, y, cw, d, spec, lib, c)
             y += hgt + 12
-        card = spec.get("card", [])
-        if card:
-            x = x0
-            for i, f in enumerate(card):
-                lw = p.tw(f["label"], 9) + 10
-                opts = self._sf_opts(d, f)
-                fw = (sum(max(30, p.tw(str(f.get("labels", {}).get(o, o)), 8, "semi") + 14) + 4 for o in opts)
-                      if opts else 160)
-                if f.get("width") == "rest":        # a text taking what the row has left (shared with the next ones)
-                    rest = [g for g in card[i:] if g.get("width") == "rest"]
-                    lws = sum(p.tw(g["label"], 9) + 10 for g in rest)
-                    fw = max(160, (x1 - x - lws - 24 * (len(rest) - 1)) / len(rest))
-                if not dry:
-                    self._t(p, x, y + 12, f["label"], 9, fill=DIM, anchor="w")
-                self._sf_field(p, x + lw, y, fw, d, f, f"sf:card:{f['key']}", dry)
-                x += lw + fw + 24
-            y += 34
+        if card and not top:
+            y = self._sf_card_fields(p, x0, y, x1, d, card, dry)
         # back to the old form / the library
         if not dry:
-            lw = p.tw(_("Classic form"), 9, "semi") + 40
-            self._small_pill(p, (x1 - lw, y, x1, y + 26), _("Classic form"),
-                             lambda: (self.sf_classic.add(d.stem), self.redraw_later()), "sf-classic")
-            lw2 = p.tw(_("Open the Library"), 9, "semi") + 40
-            self._small_pill(p, (x1 - 8 - lw - lw2, y, x1 - 8 - lw, y + 26), _("Open the Library"),
-                             lambda: self.winfo_toplevel().switch("library"), "sf-lib")
+            lw = self._sf_buttons(p, x1, y, d, dry) if not top else -8     # (+ their gap)
             self._t(p, x0, y + 13, _("Click a picture (or +) to choose from the library; ‹ › under it = another picture "
-                                     "of the same one."), 8, fill=FAINT, anchor="w", width=x1 - 30 - lw - lw2 - x0, lines=1)
+                                     "of the same one."), 8, fill=FAINT, anchor="w", width=x1 - 22 - lw - x0, lines=1)
         y += 34
         return y - y0
+
+    def _sf_buttons(self, p, x1, y, d, dry) -> float:
+        """Classic form and Open the Library, right-aligned at x1; returns the width they take."""
+        lw = p.tw(_("Classic form"), 9, "semi") + 40
+        lw2 = p.tw(_("Open the Library"), 9, "semi") + 40
+        if not dry:
+            self._small_pill(p, (x1 - lw, y, x1, y + 26), _("Classic form"),
+                             lambda: (self.sf_classic.add(d.stem), self.redraw_later()), "sf-classic")
+            self._small_pill(p, (x1 - 8 - lw - lw2, y, x1 - 8 - lw, y + 26), _("Open the Library"),
+                             lambda: self.winfo_toplevel().switch("library"), "sf-lib")
+        return lw + 8 + lw2
+
+    def _sf_card_fields(self, p, x0, y, x1, d, card, dry) -> float:
+        """The card-wide fields on one line (pills sized to their options, texts sharing what is left)."""
+        x = x0
+        for i, f in enumerate(card):
+            lw = p.tw(f["label"], 9) + 10
+            opts = self._sf_opts(d, f)
+            fw = (sum(max(30, p.tw(str(f.get("labels", {}).get(o, o)), 8, "semi") + 14) + 4 for o in opts)
+                  if opts else 160)
+            if f.get("width") == "rest":        # a text taking what the row has left (shared with the next ones)
+                rest = [g for g in card[i:] if g.get("width") == "rest"]
+                lws = sum(p.tw(g["label"], 9) + 10 for g in rest)
+                fw = max(160, (x1 - x - lws - 24 * (len(rest) - 1)) / len(rest))
+            if not dry:
+                self._t(p, x, y + 12, f["label"], 9, fill=DIM, anchor="w")
+            self._sf_field(p, x + lw, y, fw, d, f, f"sf:card:{f['key']}", dry)
+            x += lw + fw + 24
+        return y + 34
+
+    def _sf_row_head(self, p, x0, y, x1, d, row, head, dry) -> float:
+        """A row's title line: its label, then its fields (label + entry / pills) sharing the rest of the line."""
+        lab = row.get("label", "").upper()
+        lw = p.tw(lab, 9, "semi") + 18 if lab else 0
+        if not dry and lab:
+            self._t(p, x0 + 2, y + 14, lab, 9, "semi", fill=GOLD_HEX, anchor="w")
+        x, gap = x0 + lw, 18
+        labels = [p.tw(f["label"] + (" *" if f.get("required") else ""), 8) + 8 for f in head]
+        fw = max(60.0, (x1 - x - sum(labels) - gap * (len(head) - 1)) / len(head))
+        bottom = y + 28
+        for f, flw in zip(head, labels):
+            if not dry:
+                star = f.get("required") and not str(get(d.cfg, f["key"]) or "").strip()
+                self._t(p, x, y + 14, self.fit(f["label"] + (" *" if star else ""), 8, "", flw), 8, fill=DIM,
+                        anchor="w")
+            bottom = max(bottom, self._sf_field(p, x + flw, y, fw, d, f, f"sf:head:{f['key']}", dry))
+            x += flw + fw + gap
+        return bottom + 8
 
     @staticmethod
     def sf_fields(col) -> list:
@@ -1419,7 +1554,9 @@ class SlotForm:
                 hot = self.hover_key == key
                 self._rr(p, pb, 12, (255, 255, 255, 34 if hot else 16))
                 if rel:
-                    self._sf_pic(p, lib, rel, (X + 4, y + 4, X1 - 4, y + ph - 4))
+                    up = _upload(d, col)
+                    self._sf_pic(p, lib, rel, (X + 4, y + 4, X1 - 4, y + ph - 4),
+                                 up.get("crop") if up.get("pic") == rel else None)
                 elif layer:
                     self._t(p, (X + X1) / 2, y + ph / 2, self.fit(layer, 8, "", X1 - X - 10), 8, fill=FAINT,
                             anchor="center")

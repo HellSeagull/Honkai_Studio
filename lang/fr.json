@@ -1697,6 +1697,7 @@
   "{name} was already there: {pic} added to it.": "{name} existait déjà : {pic} y a été ajoutée.",
   "{name} won't be uploaded (taken out of the queue).": "{name} ne sera pas envoyée (retirée de la file d'attente).",
   "{name}: as the rule says": "{name} : comme dit la règle",
+  "{name}: cut around the face (Re-crop to change it).": "{name} : recadré sur le visage (Recadrer pour le changer).",
   "{name}: cuts": "{name} : découpes",
   "{name}: face kept (no face: the picture covers its block).": "{name} : visage gardé (pas de visage : l'image couvre son bloc).",
   "{name}: face kept (placed by it).": "{name} : visage gardé (placée selon lui).",

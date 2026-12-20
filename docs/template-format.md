@@ -40,6 +40,25 @@ Boxes are `[x, y, width, height]` in card pixels.
 Every layer may have `"hidden": true` (kept in the file, not drawn), `opacity`, and `"when_empty": "<slot id>"` (drawn
 only while that slot has no picture: a placeholder).
 
+- `"when": {"<text id>": ["3", "4"]}`: drawn only while that text's value is one of these (all the texts named must
+  match). A slot hidden this way is left out of the description and isn't required. Starter Odyssey hides its team
+  rows by its `difficulty` text: rows 3 and 4 have `"when": {"difficulty": ["2", "3", "4"]}` / `["3", "4"]`, rows 5
+  and 6 `["4"]`.
+- A text's `"choices": ["1", "2", "3", "4"]`: picked with pills on the Card page instead of typed (its `text` is the
+  one picked first).
+- A slot's `"team": <n>`: the description's `{teams}` gets one line per team (the slots with the same `team`, in
+  layer order) instead of one line for every character.
+- A slot's `"face": true` (or `{"size": 2.6, "up": 0.5}`: the box's height = `size` × the face's height, the face's
+  centre `up` of the way down): a picked picture is cut around its face to the slot's shape, as Memorial's portraits.
+  The face is the one `games/<GAME>/framing.json` knows (found once by `facecrop.py`, or drawn in Starward /
+  Anomaly). The area is kept in the card's settings (`_upload.<slot id>.crop`, 0..1 of the picture, `null` = the
+  whole picture): the picture file is never changed. No face found: the Card page asks for the area to keep;
+  **Re-crop** draws it again.
+- A text's `"header": true` (with `column`): shown on the title line of its column's row (beside the row's name)
+  instead of under the column: a team's name and score.
+- `"form_top": true` (top level): the card-wide texts (those without `column`) and the Classic form / Open the
+  Library buttons are at the top of the Card page, above the rows.
+
 ### Used by a mode, pre-filled from the recordings
 - `"preset": "SUPERSTRING"` (top level): the Card step of that mode's runs offers this template (after the mode's GIMP
   template when its `.xcf` is there; pre-selected when it is the only one). `"thumbnail_for": ["SUPERSTRING", …]`: the
@@ -50,12 +69,16 @@ only while that slot has no picture: a placeholder).
   (`{version}`, `{week}`, `{round}`, `{king}`, `{cycle}`…). A value missing leaves the text as it was.
 - A slot's `fill` (a name pattern; a `boss` slot with `fight` uses `{boss}`): the Library entry of that name, of the
   slot's kind, is put in it.
-- The starter pack (`Starter_*`) uses all of these: look at them for examples.
+- The starter pack (`Starter_*`) uses all of these: look at them for examples (`Starter_Odyssey`: `when`, `choices`,
+  `team`, `face`, `header`, `form_top`).
 
 ### On the Card page
 - One column per `slot`, in layer order, grouped by `row` (layers without one: a row of their own). A column has
   the Library picker (with New picture… / Paste picture) and the zoom (Size) / Across / Down / Flip / Look pills.
-- A `text` with `column` is typed under that slot's column; the others are in the row under the columns.
+- A `text` with `column` is typed under that slot's column (`header`: on its row's title line); the others are in
+  the row under the columns (`form_top`: at the top). A text with `choices` is picked with pills (Eidolon E0…E6).
+- Picking a Library entry for a slot with `name_to` fills that text with the entry's name as the picker shows it
+  (its short name, else its name); it stays editable and is only replaced when another entry is picked.
 - Values are saved per template like the others' (`Template_Generator/.settings.json`): `_upload.<slot id>` (the
   picture and its pills) and `text.<text id>`.
 

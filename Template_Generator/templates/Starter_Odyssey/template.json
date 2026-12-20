@@ -1,0 +1,5346 @@
+{
+ "title": "Starter Odyssey",
+ "game": "HSR",
+ "preset": "ODYSSEY",
+ "size": [
+  1920,
+  1080
+ ],
+ "background": "#0b0920",
+ "output": {
+  "name": "Odyssey_Difficulty {difficulty}",
+  "format": "png",
+  "numbered": false,
+  "jpg_copy": true
+ },
+ "description": true,
+ "form_top": true,
+ "layers": [
+  {
+   "id": "bg",
+   "type": "shape",
+   "box": [
+    0,
+    0,
+    1920,
+    1080
+   ],
+   "gradient": {
+    "colors": [
+     "#0b0920",
+     "#1a1350",
+     "#0a0a24"
+    ],
+    "angle": 35
+   }
+  },
+  {
+   "id": "bg_glow1",
+   "type": "shape",
+   "shape": "ellipse",
+   "box": [
+    -230,
+    -324,
+    1190,
+    972
+   ],
+   "fill": "#5d4dff",
+   "opacity": 0.42,
+   "soft": 173
+  },
+  {
+   "id": "bg_glow2",
+   "type": "shape",
+   "shape": "ellipse",
+   "box": [
+    1114,
+    486,
+    1152,
+    864
+   ],
+   "fill": "#ff5fa8",
+   "opacity": 0.22,
+   "soft": 192
+  },
+  {
+   "id": "bg_glow3",
+   "type": "shape",
+   "shape": "ellipse",
+   "box": [
+    691,
+    -270,
+    806,
+    648
+   ],
+   "fill": "#2fd3ff",
+   "opacity": 0.16,
+   "soft": 173
+  },
+  {
+   "id": "bg_stripe1",
+   "type": "shape",
+   "shape": "polygon",
+   "box": [
+    346,
+    0,
+    960,
+    1080
+   ],
+   "points": [
+    [
+     0.42,
+     0
+    ],
+    [
+     0.5,
+     0
+    ],
+    [
+     0.08,
+     1
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   "fill": "#ffffff",
+   "opacity": 0.035
+  },
+  {
+   "id": "bg_stripe2",
+   "type": "shape",
+   "shape": "polygon",
+   "box": [
+    998,
+    0,
+    960,
+    1080
+   ],
+   "points": [
+    [
+     0.44,
+     0
+    ],
+    [
+     0.47,
+     0
+    ],
+    [
+     0.03,
+     1
+    ],
+    [
+     0,
+     1
+    ]
+   ],
+   "fill": "#ffffff",
+   "opacity": 0.05
+  },
+  {
+   "id": "bg_vignette",
+   "type": "shape",
+   "box": [
+    0,
+    0,
+    1920,
+    1080
+   ],
+   "gradient": {
+    "type": "radial",
+    "colors": [
+     "#00000000",
+     "#00000000",
+     "#000000aa"
+    ],
+    "stops": [
+     0,
+     0.55,
+     1
+    ],
+    "center": [
+     0.5,
+     0.45
+    ],
+    "size": 0.78
+   }
+  },
+  {
+   "id": "diff_panel",
+   "type": "shape",
+   "box": [
+    1496,
+    46,
+    360,
+    92
+   ],
+   "radius": 46,
+   "blur": 22,
+   "fill": "#ffffff14",
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffe14a88"
+   },
+   "shadow": {
+    "x": 0,
+    "y": 10,
+    "radius": 22,
+    "color": "#000000",
+    "opacity": 0.4
+   }
+  },
+  {
+   "id": "difficulty",
+   "type": "text",
+   "label": "Difficulty",
+   "box": [
+    1756,
+    52,
+    80,
+    80
+   ],
+   "text": "4",
+   "choices": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "font": "Bahnschrift Bold",
+   "size": 70,
+   "color": "#ffe14a",
+   "align": "center",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "shadow": {
+    "x": 0,
+    "y": 4,
+    "radius": 6,
+    "color": "black",
+    "opacity": 0.55
+   }
+  },
+  {
+   "id": "diff_caption",
+   "type": "text",
+   "label": "Difficulty",
+   "box": [
+    1530,
+    58,
+    216,
+    34
+   ],
+   "text": "DIFFICULTY",
+   "font": "Bahnschrift SemiBold",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 14,
+   "fixed": true
+  },
+  {
+   "id": "diff_count_1",
+   "type": "text",
+   "label": "Characters",
+   "box": [
+    1530,
+    94,
+    216,
+    30
+   ],
+   "text": "8 CHARACTERS",
+   "font": "Bahnschrift SemiBold",
+   "size": 20,
+   "color": "#c9c3ef",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 10,
+   "fixed": true,
+   "when": {
+    "difficulty": [
+     "1"
+    ]
+   }
+  },
+  {
+   "id": "diff_count_2",
+   "type": "text",
+   "label": "Characters",
+   "box": [
+    1530,
+    94,
+    216,
+    30
+   ],
+   "text": "12 CHARACTERS",
+   "font": "Bahnschrift SemiBold",
+   "size": 20,
+   "color": "#c9c3ef",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 10,
+   "fixed": true,
+   "when": {
+    "difficulty": [
+     "2"
+    ]
+   }
+  },
+  {
+   "id": "diff_count_3",
+   "type": "text",
+   "label": "Characters",
+   "box": [
+    1530,
+    94,
+    216,
+    30
+   ],
+   "text": "16 CHARACTERS",
+   "font": "Bahnschrift SemiBold",
+   "size": 20,
+   "color": "#c9c3ef",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 10,
+   "fixed": true,
+   "when": {
+    "difficulty": [
+     "3"
+    ]
+   }
+  },
+  {
+   "id": "diff_count_4",
+   "type": "text",
+   "label": "Characters",
+   "box": [
+    1530,
+    94,
+    216,
+    30
+   ],
+   "text": "24 CHARACTERS",
+   "font": "Bahnschrift SemiBold",
+   "size": 20,
+   "color": "#c9c3ef",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 10,
+   "fixed": true,
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "title_bar",
+   "type": "shape",
+   "box": [
+    64,
+    50,
+    10,
+    74
+   ],
+   "radius": 5.0,
+   "fill": "#ffe14a",
+   "glow": {
+    "radius": 10,
+    "color": "#ffe14a",
+    "opacity": 0.55
+   }
+  },
+  {
+   "id": "heading",
+   "type": "text",
+   "label": "Title",
+   "box": [
+    94,
+    44,
+    1380,
+    56
+   ],
+   "text": "Odyssey",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 54,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 4,
+   "shadow": {
+    "x": 0,
+    "y": 4,
+    "radius": 6,
+    "color": "black",
+    "opacity": 0.55
+   }
+  },
+  {
+   "id": "subtitle",
+   "type": "text",
+   "label": "Version",
+   "box": [
+    96,
+    100,
+    1380,
+    34
+   ],
+   "text": "HSR 5.0",
+   "font": "Bahnschrift SemiBold",
+   "size": 26,
+   "color": "#c9c3ef",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 10,
+   "fill": "HSR {version}"
+  },
+  {
+   "id": "row_1",
+   "type": "shape",
+   "box": [
+    64,
+    160,
+    880,
+    290
+   ],
+   "radius": 26,
+   "blur": 22,
+   "fill": "#ffffff10",
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff2e"
+   },
+   "shadow": {
+    "x": 0,
+    "y": 14,
+    "radius": 28,
+    "color": "#000000",
+    "opacity": 0.45
+   }
+  },
+  {
+   "id": "team_bar_1",
+   "type": "shape",
+   "box": [
+    84,
+    177,
+    6,
+    28
+   ],
+   "radius": 3.0,
+   "fill": "#ffe14a",
+   "glow": {
+    "radius": 10,
+    "color": "#ffe14a",
+    "opacity": 0.55
+   }
+  },
+  {
+   "id": "label_1",
+   "type": "text",
+   "label": "Team name",
+   "box": [
+    102,
+    170,
+    420,
+    42
+   ],
+   "text": "TEAM 1",
+   "font": "Bahnschrift SemiBold",
+   "size": 28,
+   "color": "#c9c3ef",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 16,
+   "column": "c11",
+   "header": true
+  },
+  {
+   "id": "score_1",
+   "type": "text",
+   "label": "Score",
+   "box": [
+    534,
+    168,
+    396,
+    48
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "shadow": {
+    "x": 0,
+    "y": 4,
+    "radius": 6,
+    "color": "black",
+    "opacity": 0.55
+   },
+   "column": "c11",
+   "header": true
+  },
+  {
+   "id": "plate_c11",
+   "type": "shape",
+   "box": [
+    78,
+    220,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   }
+  },
+  {
+   "id": "empty_c11",
+   "type": "text",
+   "when_empty": "c11",
+   "box": [
+    78,
+    220,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8
+  },
+  {
+   "id": "c11",
+   "type": "slot",
+   "label": "Left",
+   "kind": "character",
+   "row": "Team 1",
+   "team": 1,
+   "box": [
+    78,
+    220,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c11",
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c11",
+   "type": "shape",
+   "box": [
+    78,
+    376,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "shade_top_c11",
+   "type": "shape",
+   "box": [
+    78,
+    220,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "name_c11",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    88,
+    226,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c11"
+  },
+  {
+   "id": "eid_c11",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    88,
+    386,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c11",
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c12",
+   "type": "shape",
+   "box": [
+    294,
+    220,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   }
+  },
+  {
+   "id": "empty_c12",
+   "type": "text",
+   "when_empty": "c12",
+   "box": [
+    294,
+    220,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8
+  },
+  {
+   "id": "c12",
+   "type": "slot",
+   "label": "Left middle",
+   "kind": "character",
+   "row": "Team 1",
+   "team": 1,
+   "box": [
+    294,
+    220,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c12",
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c12",
+   "type": "shape",
+   "box": [
+    294,
+    376,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "shade_top_c12",
+   "type": "shape",
+   "box": [
+    294,
+    220,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "name_c12",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    304,
+    226,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c12"
+  },
+  {
+   "id": "eid_c12",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    304,
+    386,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c12",
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c13",
+   "type": "shape",
+   "box": [
+    510,
+    220,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   }
+  },
+  {
+   "id": "empty_c13",
+   "type": "text",
+   "when_empty": "c13",
+   "box": [
+    510,
+    220,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8
+  },
+  {
+   "id": "c13",
+   "type": "slot",
+   "label": "Right middle",
+   "kind": "character",
+   "row": "Team 1",
+   "team": 1,
+   "box": [
+    510,
+    220,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c13",
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c13",
+   "type": "shape",
+   "box": [
+    510,
+    376,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "shade_top_c13",
+   "type": "shape",
+   "box": [
+    510,
+    220,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "name_c13",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    520,
+    226,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c13"
+  },
+  {
+   "id": "eid_c13",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    520,
+    386,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c13",
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c14",
+   "type": "shape",
+   "box": [
+    726,
+    220,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   }
+  },
+  {
+   "id": "empty_c14",
+   "type": "text",
+   "when_empty": "c14",
+   "box": [
+    726,
+    220,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8
+  },
+  {
+   "id": "c14",
+   "type": "slot",
+   "label": "Right",
+   "kind": "character",
+   "row": "Team 1",
+   "team": 1,
+   "box": [
+    726,
+    220,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c14",
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c14",
+   "type": "shape",
+   "box": [
+    726,
+    376,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "shade_top_c14",
+   "type": "shape",
+   "box": [
+    726,
+    220,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "name_c14",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    736,
+    226,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c14"
+  },
+  {
+   "id": "eid_c14",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    736,
+    386,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c14",
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "row_2",
+   "type": "shape",
+   "box": [
+    976,
+    160,
+    880,
+    290
+   ],
+   "radius": 26,
+   "blur": 22,
+   "fill": "#ffffff10",
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff2e"
+   },
+   "shadow": {
+    "x": 0,
+    "y": 14,
+    "radius": 28,
+    "color": "#000000",
+    "opacity": 0.45
+   }
+  },
+  {
+   "id": "team_bar_2",
+   "type": "shape",
+   "box": [
+    996,
+    177,
+    6,
+    28
+   ],
+   "radius": 3.0,
+   "fill": "#ffe14a",
+   "glow": {
+    "radius": 10,
+    "color": "#ffe14a",
+    "opacity": 0.55
+   }
+  },
+  {
+   "id": "label_2",
+   "type": "text",
+   "label": "Team name",
+   "box": [
+    1014,
+    170,
+    420,
+    42
+   ],
+   "text": "TEAM 2",
+   "font": "Bahnschrift SemiBold",
+   "size": 28,
+   "color": "#c9c3ef",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 16,
+   "column": "c21",
+   "header": true
+  },
+  {
+   "id": "score_2",
+   "type": "text",
+   "label": "Score",
+   "box": [
+    1446,
+    168,
+    396,
+    48
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "shadow": {
+    "x": 0,
+    "y": 4,
+    "radius": 6,
+    "color": "black",
+    "opacity": 0.55
+   },
+   "column": "c21",
+   "header": true
+  },
+  {
+   "id": "plate_c21",
+   "type": "shape",
+   "box": [
+    990,
+    220,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   }
+  },
+  {
+   "id": "empty_c21",
+   "type": "text",
+   "when_empty": "c21",
+   "box": [
+    990,
+    220,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8
+  },
+  {
+   "id": "c21",
+   "type": "slot",
+   "label": "Left",
+   "kind": "character",
+   "row": "Team 2",
+   "team": 2,
+   "box": [
+    990,
+    220,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c21",
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c21",
+   "type": "shape",
+   "box": [
+    990,
+    376,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "shade_top_c21",
+   "type": "shape",
+   "box": [
+    990,
+    220,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "name_c21",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1000,
+    226,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c21"
+  },
+  {
+   "id": "eid_c21",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1000,
+    386,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c21",
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c22",
+   "type": "shape",
+   "box": [
+    1206,
+    220,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   }
+  },
+  {
+   "id": "empty_c22",
+   "type": "text",
+   "when_empty": "c22",
+   "box": [
+    1206,
+    220,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8
+  },
+  {
+   "id": "c22",
+   "type": "slot",
+   "label": "Left middle",
+   "kind": "character",
+   "row": "Team 2",
+   "team": 2,
+   "box": [
+    1206,
+    220,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c22",
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c22",
+   "type": "shape",
+   "box": [
+    1206,
+    376,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "shade_top_c22",
+   "type": "shape",
+   "box": [
+    1206,
+    220,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "name_c22",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1216,
+    226,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c22"
+  },
+  {
+   "id": "eid_c22",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1216,
+    386,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c22",
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c23",
+   "type": "shape",
+   "box": [
+    1422,
+    220,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   }
+  },
+  {
+   "id": "empty_c23",
+   "type": "text",
+   "when_empty": "c23",
+   "box": [
+    1422,
+    220,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8
+  },
+  {
+   "id": "c23",
+   "type": "slot",
+   "label": "Right middle",
+   "kind": "character",
+   "row": "Team 2",
+   "team": 2,
+   "box": [
+    1422,
+    220,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c23",
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c23",
+   "type": "shape",
+   "box": [
+    1422,
+    376,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "shade_top_c23",
+   "type": "shape",
+   "box": [
+    1422,
+    220,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "name_c23",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1432,
+    226,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c23"
+  },
+  {
+   "id": "eid_c23",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1432,
+    386,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c23",
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c24",
+   "type": "shape",
+   "box": [
+    1638,
+    220,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   }
+  },
+  {
+   "id": "empty_c24",
+   "type": "text",
+   "when_empty": "c24",
+   "box": [
+    1638,
+    220,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8
+  },
+  {
+   "id": "c24",
+   "type": "slot",
+   "label": "Right",
+   "kind": "character",
+   "row": "Team 2",
+   "team": 2,
+   "box": [
+    1638,
+    220,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c24",
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c24",
+   "type": "shape",
+   "box": [
+    1638,
+    376,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "shade_top_c24",
+   "type": "shape",
+   "box": [
+    1638,
+    220,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   }
+  },
+  {
+   "id": "name_c24",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1648,
+    226,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c24"
+  },
+  {
+   "id": "eid_c24",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1648,
+    386,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c24",
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "row_3",
+   "type": "shape",
+   "box": [
+    64,
+    466,
+    880,
+    290
+   ],
+   "radius": 26,
+   "blur": 22,
+   "fill": "#ffffff10",
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff2e"
+   },
+   "shadow": {
+    "x": 0,
+    "y": 14,
+    "radius": 28,
+    "color": "#000000",
+    "opacity": 0.45
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "team_bar_3",
+   "type": "shape",
+   "box": [
+    84,
+    483,
+    6,
+    28
+   ],
+   "radius": 3.0,
+   "fill": "#ffe14a",
+   "glow": {
+    "radius": 10,
+    "color": "#ffe14a",
+    "opacity": 0.55
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "label_3",
+   "type": "text",
+   "label": "Team name",
+   "box": [
+    102,
+    476,
+    420,
+    42
+   ],
+   "text": "TEAM 3",
+   "font": "Bahnschrift SemiBold",
+   "size": 28,
+   "color": "#c9c3ef",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 16,
+   "column": "c31",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "header": true
+  },
+  {
+   "id": "score_3",
+   "type": "text",
+   "label": "Score",
+   "box": [
+    534,
+    474,
+    396,
+    48
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "shadow": {
+    "x": 0,
+    "y": 4,
+    "radius": 6,
+    "color": "black",
+    "opacity": 0.55
+   },
+   "column": "c31",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "header": true
+  },
+  {
+   "id": "plate_c31",
+   "type": "shape",
+   "box": [
+    78,
+    526,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c31",
+   "type": "text",
+   "when_empty": "c31",
+   "box": [
+    78,
+    526,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c31",
+   "type": "slot",
+   "label": "Left",
+   "kind": "character",
+   "row": "Team 3",
+   "team": 3,
+   "box": [
+    78,
+    526,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c31",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c31",
+   "type": "shape",
+   "box": [
+    78,
+    682,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c31",
+   "type": "shape",
+   "box": [
+    78,
+    526,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c31",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    88,
+    532,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c31",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c31",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    88,
+    692,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c31",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c32",
+   "type": "shape",
+   "box": [
+    294,
+    526,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c32",
+   "type": "text",
+   "when_empty": "c32",
+   "box": [
+    294,
+    526,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c32",
+   "type": "slot",
+   "label": "Left middle",
+   "kind": "character",
+   "row": "Team 3",
+   "team": 3,
+   "box": [
+    294,
+    526,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c32",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c32",
+   "type": "shape",
+   "box": [
+    294,
+    682,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c32",
+   "type": "shape",
+   "box": [
+    294,
+    526,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c32",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    304,
+    532,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c32",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c32",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    304,
+    692,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c32",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c33",
+   "type": "shape",
+   "box": [
+    510,
+    526,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c33",
+   "type": "text",
+   "when_empty": "c33",
+   "box": [
+    510,
+    526,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c33",
+   "type": "slot",
+   "label": "Right middle",
+   "kind": "character",
+   "row": "Team 3",
+   "team": 3,
+   "box": [
+    510,
+    526,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c33",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c33",
+   "type": "shape",
+   "box": [
+    510,
+    682,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c33",
+   "type": "shape",
+   "box": [
+    510,
+    526,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c33",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    520,
+    532,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c33",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c33",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    520,
+    692,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c33",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c34",
+   "type": "shape",
+   "box": [
+    726,
+    526,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c34",
+   "type": "text",
+   "when_empty": "c34",
+   "box": [
+    726,
+    526,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c34",
+   "type": "slot",
+   "label": "Right",
+   "kind": "character",
+   "row": "Team 3",
+   "team": 3,
+   "box": [
+    726,
+    526,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c34",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c34",
+   "type": "shape",
+   "box": [
+    726,
+    682,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c34",
+   "type": "shape",
+   "box": [
+    726,
+    526,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c34",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    736,
+    532,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c34",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c34",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    736,
+    692,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c34",
+   "when": {
+    "difficulty": [
+     "2",
+     "3",
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "row_4",
+   "type": "shape",
+   "box": [
+    976,
+    466,
+    880,
+    290
+   ],
+   "radius": 26,
+   "blur": 22,
+   "fill": "#ffffff10",
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff2e"
+   },
+   "shadow": {
+    "x": 0,
+    "y": 14,
+    "radius": 28,
+    "color": "#000000",
+    "opacity": 0.45
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "team_bar_4",
+   "type": "shape",
+   "box": [
+    996,
+    483,
+    6,
+    28
+   ],
+   "radius": 3.0,
+   "fill": "#ffe14a",
+   "glow": {
+    "radius": 10,
+    "color": "#ffe14a",
+    "opacity": 0.55
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "label_4",
+   "type": "text",
+   "label": "Team name",
+   "box": [
+    1014,
+    476,
+    420,
+    42
+   ],
+   "text": "TEAM 4",
+   "font": "Bahnschrift SemiBold",
+   "size": 28,
+   "color": "#c9c3ef",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 16,
+   "column": "c41",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   },
+   "header": true
+  },
+  {
+   "id": "score_4",
+   "type": "text",
+   "label": "Score",
+   "box": [
+    1446,
+    474,
+    396,
+    48
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "shadow": {
+    "x": 0,
+    "y": 4,
+    "radius": 6,
+    "color": "black",
+    "opacity": 0.55
+   },
+   "column": "c41",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   },
+   "header": true
+  },
+  {
+   "id": "plate_c41",
+   "type": "shape",
+   "box": [
+    990,
+    526,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c41",
+   "type": "text",
+   "when_empty": "c41",
+   "box": [
+    990,
+    526,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c41",
+   "type": "slot",
+   "label": "Left",
+   "kind": "character",
+   "row": "Team 4",
+   "team": 4,
+   "box": [
+    990,
+    526,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c41",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c41",
+   "type": "shape",
+   "box": [
+    990,
+    682,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c41",
+   "type": "shape",
+   "box": [
+    990,
+    526,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c41",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1000,
+    532,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c41",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c41",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1000,
+    692,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c41",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c42",
+   "type": "shape",
+   "box": [
+    1206,
+    526,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c42",
+   "type": "text",
+   "when_empty": "c42",
+   "box": [
+    1206,
+    526,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c42",
+   "type": "slot",
+   "label": "Left middle",
+   "kind": "character",
+   "row": "Team 4",
+   "team": 4,
+   "box": [
+    1206,
+    526,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c42",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c42",
+   "type": "shape",
+   "box": [
+    1206,
+    682,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c42",
+   "type": "shape",
+   "box": [
+    1206,
+    526,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c42",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1216,
+    532,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c42",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c42",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1216,
+    692,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c42",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c43",
+   "type": "shape",
+   "box": [
+    1422,
+    526,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c43",
+   "type": "text",
+   "when_empty": "c43",
+   "box": [
+    1422,
+    526,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c43",
+   "type": "slot",
+   "label": "Right middle",
+   "kind": "character",
+   "row": "Team 4",
+   "team": 4,
+   "box": [
+    1422,
+    526,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c43",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c43",
+   "type": "shape",
+   "box": [
+    1422,
+    682,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c43",
+   "type": "shape",
+   "box": [
+    1422,
+    526,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c43",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1432,
+    532,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c43",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c43",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1432,
+    692,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c43",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c44",
+   "type": "shape",
+   "box": [
+    1638,
+    526,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c44",
+   "type": "text",
+   "when_empty": "c44",
+   "box": [
+    1638,
+    526,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c44",
+   "type": "slot",
+   "label": "Right",
+   "kind": "character",
+   "row": "Team 4",
+   "team": 4,
+   "box": [
+    1638,
+    526,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c44",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c44",
+   "type": "shape",
+   "box": [
+    1638,
+    682,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c44",
+   "type": "shape",
+   "box": [
+    1638,
+    526,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c44",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1648,
+    532,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c44",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c44",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1648,
+    692,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c44",
+   "when": {
+    "difficulty": [
+     "3",
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "row_5",
+   "type": "shape",
+   "box": [
+    64,
+    772,
+    880,
+    290
+   ],
+   "radius": 26,
+   "blur": 22,
+   "fill": "#ffffff10",
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff2e"
+   },
+   "shadow": {
+    "x": 0,
+    "y": 14,
+    "radius": 28,
+    "color": "#000000",
+    "opacity": 0.45
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "team_bar_5",
+   "type": "shape",
+   "box": [
+    84,
+    789,
+    6,
+    28
+   ],
+   "radius": 3.0,
+   "fill": "#ffe14a",
+   "glow": {
+    "radius": 10,
+    "color": "#ffe14a",
+    "opacity": 0.55
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "label_5",
+   "type": "text",
+   "label": "Team name",
+   "box": [
+    102,
+    782,
+    420,
+    42
+   ],
+   "text": "TEAM 5",
+   "font": "Bahnschrift SemiBold",
+   "size": 28,
+   "color": "#c9c3ef",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 16,
+   "column": "c51",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "header": true
+  },
+  {
+   "id": "score_5",
+   "type": "text",
+   "label": "Score",
+   "box": [
+    534,
+    780,
+    396,
+    48
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "shadow": {
+    "x": 0,
+    "y": 4,
+    "radius": 6,
+    "color": "black",
+    "opacity": 0.55
+   },
+   "column": "c51",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "header": true
+  },
+  {
+   "id": "plate_c51",
+   "type": "shape",
+   "box": [
+    78,
+    832,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c51",
+   "type": "text",
+   "when_empty": "c51",
+   "box": [
+    78,
+    832,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c51",
+   "type": "slot",
+   "label": "Left",
+   "kind": "character",
+   "row": "Team 5",
+   "team": 5,
+   "box": [
+    78,
+    832,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c51",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c51",
+   "type": "shape",
+   "box": [
+    78,
+    988,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c51",
+   "type": "shape",
+   "box": [
+    78,
+    832,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c51",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    88,
+    838,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c51",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c51",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    88,
+    998,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c51",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c52",
+   "type": "shape",
+   "box": [
+    294,
+    832,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c52",
+   "type": "text",
+   "when_empty": "c52",
+   "box": [
+    294,
+    832,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c52",
+   "type": "slot",
+   "label": "Left middle",
+   "kind": "character",
+   "row": "Team 5",
+   "team": 5,
+   "box": [
+    294,
+    832,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c52",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c52",
+   "type": "shape",
+   "box": [
+    294,
+    988,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c52",
+   "type": "shape",
+   "box": [
+    294,
+    832,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c52",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    304,
+    838,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c52",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c52",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    304,
+    998,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c52",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c53",
+   "type": "shape",
+   "box": [
+    510,
+    832,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c53",
+   "type": "text",
+   "when_empty": "c53",
+   "box": [
+    510,
+    832,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c53",
+   "type": "slot",
+   "label": "Right middle",
+   "kind": "character",
+   "row": "Team 5",
+   "team": 5,
+   "box": [
+    510,
+    832,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c53",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c53",
+   "type": "shape",
+   "box": [
+    510,
+    988,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c53",
+   "type": "shape",
+   "box": [
+    510,
+    832,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c53",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    520,
+    838,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c53",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c53",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    520,
+    998,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c53",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c54",
+   "type": "shape",
+   "box": [
+    726,
+    832,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c54",
+   "type": "text",
+   "when_empty": "c54",
+   "box": [
+    726,
+    832,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c54",
+   "type": "slot",
+   "label": "Right",
+   "kind": "character",
+   "row": "Team 5",
+   "team": 5,
+   "box": [
+    726,
+    832,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c54",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c54",
+   "type": "shape",
+   "box": [
+    726,
+    988,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c54",
+   "type": "shape",
+   "box": [
+    726,
+    832,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c54",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    736,
+    838,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c54",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c54",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    736,
+    998,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c54",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "row_6",
+   "type": "shape",
+   "box": [
+    976,
+    772,
+    880,
+    290
+   ],
+   "radius": 26,
+   "blur": 22,
+   "fill": "#ffffff10",
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff2e"
+   },
+   "shadow": {
+    "x": 0,
+    "y": 14,
+    "radius": 28,
+    "color": "#000000",
+    "opacity": 0.45
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "team_bar_6",
+   "type": "shape",
+   "box": [
+    996,
+    789,
+    6,
+    28
+   ],
+   "radius": 3.0,
+   "fill": "#ffe14a",
+   "glow": {
+    "radius": 10,
+    "color": "#ffe14a",
+    "opacity": 0.55
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "label_6",
+   "type": "text",
+   "label": "Team name",
+   "box": [
+    1014,
+    782,
+    420,
+    42
+   ],
+   "text": "TEAM 6",
+   "font": "Bahnschrift SemiBold",
+   "size": 28,
+   "color": "#c9c3ef",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "tracking": 16,
+   "column": "c61",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "header": true
+  },
+  {
+   "id": "score_6",
+   "type": "text",
+   "label": "Score",
+   "box": [
+    1446,
+    780,
+    396,
+    48
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "shadow": {
+    "x": 0,
+    "y": 4,
+    "radius": 6,
+    "color": "black",
+    "opacity": 0.55
+   },
+   "column": "c61",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "header": true
+  },
+  {
+   "id": "plate_c61",
+   "type": "shape",
+   "box": [
+    990,
+    832,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c61",
+   "type": "text",
+   "when_empty": "c61",
+   "box": [
+    990,
+    832,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c61",
+   "type": "slot",
+   "label": "Left",
+   "kind": "character",
+   "row": "Team 6",
+   "team": 6,
+   "box": [
+    990,
+    832,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c61",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c61",
+   "type": "shape",
+   "box": [
+    990,
+    988,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c61",
+   "type": "shape",
+   "box": [
+    990,
+    832,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c61",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1000,
+    838,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c61",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c61",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1000,
+    998,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c61",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c62",
+   "type": "shape",
+   "box": [
+    1206,
+    832,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c62",
+   "type": "text",
+   "when_empty": "c62",
+   "box": [
+    1206,
+    832,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c62",
+   "type": "slot",
+   "label": "Left middle",
+   "kind": "character",
+   "row": "Team 6",
+   "team": 6,
+   "box": [
+    1206,
+    832,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c62",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c62",
+   "type": "shape",
+   "box": [
+    1206,
+    988,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c62",
+   "type": "shape",
+   "box": [
+    1206,
+    832,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c62",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1216,
+    838,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c62",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c62",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1216,
+    998,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c62",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c63",
+   "type": "shape",
+   "box": [
+    1422,
+    832,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c63",
+   "type": "text",
+   "when_empty": "c63",
+   "box": [
+    1422,
+    832,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c63",
+   "type": "slot",
+   "label": "Right middle",
+   "kind": "character",
+   "row": "Team 6",
+   "team": 6,
+   "box": [
+    1422,
+    832,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c63",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c63",
+   "type": "shape",
+   "box": [
+    1422,
+    988,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c63",
+   "type": "shape",
+   "box": [
+    1422,
+    832,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c63",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1432,
+    838,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c63",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c63",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1432,
+    998,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c63",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  },
+  {
+   "id": "plate_c64",
+   "type": "shape",
+   "box": [
+    1638,
+    832,
+    204,
+    216
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#2a2366",
+     "#151036"
+    ],
+    "angle": 90
+   },
+   "stroke": {
+    "width": 1.5,
+    "color": "#ffffff24"
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "empty_c64",
+   "type": "text",
+   "when_empty": "c64",
+   "box": [
+    1638,
+    832,
+    204,
+    216
+   ],
+   "text": "CHAR",
+   "font": "Bahnschrift Bold",
+   "size": 44,
+   "fixed": true,
+   "color": "#ffffff22",
+   "align": "center",
+   "valign": "middle",
+   "upper": true,
+   "tracking": 8,
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "c64",
+   "type": "slot",
+   "label": "Right",
+   "kind": "character",
+   "row": "Team 6",
+   "team": 6,
+   "box": [
+    1638,
+    832,
+    204,
+    216
+   ],
+   "fit": "cover",
+   "align": [
+    0.5,
+    0.2
+   ],
+   "radius": 16,
+   "name_to": "name_c64",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "face": {
+    "size": 2.6,
+    "up": 0.5
+   }
+  },
+  {
+   "id": "shade_c64",
+   "type": "shape",
+   "box": [
+    1638,
+    988,
+    204,
+    60
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#00000000",
+     "#000000cc"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "shade_top_c64",
+   "type": "shape",
+   "box": [
+    1638,
+    832,
+    204,
+    50
+   ],
+   "radius": 16,
+   "gradient": {
+    "colors": [
+     "#000000b0",
+     "#00000000"
+    ],
+    "angle": 90
+   },
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "name_c64",
+   "type": "text",
+   "label": "Name",
+   "box": [
+    1648,
+    838,
+    184,
+    32
+   ],
+   "text": "",
+   "font": "Bahnschrift Bold Condensed",
+   "size": 26,
+   "color": "#ffffff",
+   "align": "left",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c64",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   }
+  },
+  {
+   "id": "eid_c64",
+   "type": "text",
+   "label": "Eidolon",
+   "box": [
+    1648,
+    998,
+    184,
+    44
+   ],
+   "text": "E0",
+   "font": "Bahnschrift Bold",
+   "size": 36,
+   "color": "#ffe14a",
+   "align": "right",
+   "valign": "middle",
+   "lines": 1,
+   "upper": true,
+   "column": "c64",
+   "when": {
+    "difficulty": [
+     "4"
+    ]
+   },
+   "choices": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6"
+   ]
+  }
+ ]
+}

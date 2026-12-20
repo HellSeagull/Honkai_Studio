@@ -25,7 +25,7 @@ User-facing docs: `README.md` (short, for casual users; keeps a "Publish on YouT
 7. **HSR character cards**: `videomaker/charsheet.py` keeps both readers (Enka exports and Card Maker
    "Showcase" 1500×616, chosen by aspect ratio) until the user says the switch is done. `Card_Maker/cardmaker/render.py`
    keeps the old pixel positions. After changing either one, re-check fresh exports at 2560 and 3840 px.
-8. **Phase study is SUPERSTRING only.** MEMORIAL, STARWARD and ANOMALY get one timecode per content clip.
+8. **Phase study is SUPERSTRING only.** MEMORIAL, STARWARD, ANOMALY and ODYSSEY get one timecode per content clip.
 9. **Score reading**: Memorial Arena card score = 5 digits. SUPERSTRING card value = results Score − 3000
    (3 digits), from the take that ends on the results screen. Read recordings from the end where possible.
 10. **YouTube**: secrets live in `youtube\client_secret.json` / `youtube\token.json`. Never print, copy or commit
@@ -122,7 +122,8 @@ Recorder/               # separate tray recorder (own .venv), writes <clip>.json
                         # detect.py (screen size, GPU vendor -> output size / encoder "auto"; stdlib only)
 animestudio/            # AnimeStudio CLI fork: version.py (pin), install.py, cli.py (wrapper), filters/, tools/ (names + library scripts),
                         # gamelib.py + games.json (game folders detection, update_from_game pipeline), work/ (staging, gitignored)
-rules.json              # presets SUPERSTRING / MEMORIAL / STARWARD / ANOMALY: cuts, music, description, tags
+rules.json              # presets SUPERSTRING / MEMORIAL / STARWARD / ANOMALY / ODYSSEY: cuts, music, description, tags
+                        # (ODYSSEY = HSR 5.0, no GIMP template / OCR: card = templates/Starter_Odyssey, preset from the folder name)
 LICENSE, THIRD_PARTY_NOTICES.md, requirements.txt (root .venv), CONTRIBUTING.md, docs/releasing.md,
 tools/make_release.py   # release zip from tracked files only (refuses never-ship paths); dist/ is ignored
 lang/<code>.json        # interface translations (fr.json): {"English": "…"} + "_name", "_plural"; missing/empty = English

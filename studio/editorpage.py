@@ -35,7 +35,7 @@ from videomaker.tgpage import PANEL_TINT
 
 KINDS = ["character", "boss", "splash", "king", "logo", "weapon", "stigmata", "astral", "mode"]
 PRESETS = [("", "—"), ("SUPERSTRING", "Superstring"), ("MEMORIAL", "Memorial"), ("STARWARD", "Starward"),
-           ("ANOMALY", "Anomaly")]
+           ("ANOMALY", "Anomaly"), ("ODYSSEY", "Odyssey")]
 FONTS = ["Bahnschrift", "Bahnschrift SemiBold", "Bahnschrift Bold", "Impact", "Segoe UI Black", "Georgia Bold"]
 FONT_LABELS = {"Bahnschrift": "Bahnschrift", "Bahnschrift SemiBold": "Bahn. Semi", "Bahnschrift Bold": "Bahn. Bold",
                "Segoe UI Black": "Segoe Black"}

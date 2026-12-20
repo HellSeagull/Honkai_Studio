@@ -112,6 +112,21 @@ def entry_name(game: str, rel: str) -> str:
     return ""
 
 
+def shown(t: dict, cfg: dict, l: dict) -> bool:
+    """A layer with "when": {"<text id>": ["2", "3", …]} is drawn (and counted in the description) only while each of
+    those texts is one of its values: e.g. rows of a card hidden below a difficulty. Without "when": always."""
+    for lid, ok in (l.get("when") or {}).items():
+        ok = [str(v) for v in (ok if isinstance(ok, list) else [ok])]
+        if text_value(t, cfg, lid).strip() not in ok:
+            return False
+    return True
+
+
+def visible(stem: str, cfg: dict, when: dict | None) -> bool:
+    """shown() for a spec entry's "show_when" (a layer's "when", carried by spec() for the Card page)."""
+    return not when or shown(load(stem), cfg, {"when": when})
+
+
 def slot_pic(t: dict, cfg: dict, sid: str) -> tuple[Path | None, dict]:
     up = (cfg.get("_upload") or {}).get(sid) or {}
     if not up.get("pic"):
@@ -163,10 +178,15 @@ def profile(stem: str) -> dict:
         def chosen(cfg, s=stem):
             tt = load(s)
             v = values(s, cfg)
-            slots = layers(tt, "slot")
+            slots = [l for l in layers(tt, "slot") if shown(tt, cfg, l)]
             bosses = [v[l["id"]] for l in slots if l.get("kind") == "boss" and v.get(l["id"])]
-            team = [(v[l["id"]], "") for l in slots if l.get("kind") in ("character", "splash", "valkyrie")
-                    and v.get(l["id"])]
+            people = [l for l in slots if l.get("kind") in ("character", "splash", "valkyrie") and v.get(l["id"])]
+            if any("team" in l for l in people):        # "team": n on the slots: one team (line) each
+                teams: dict = {}
+                for l in people:
+                    teams.setdefault(str(l.get("team", "")), []).append((v[l["id"]], ""))
+                return {"bosses": bosses, "teams": list(teams.values())}
+            team = [(v[l["id"]], "") for l in people]
             return {"bosses": bosses, "teams": [team] if team else []}
         prof["description"] = {"game": t["game"], "chosen": chosen,
                                "vars": lambda cfg, s=stem: {k: x for k, x in values(s, cfg).items()
@@ -200,7 +220,11 @@ def spec(stem: str) -> dict:
                                                                  "flip": "No"}},
                "fields": [{"key": f"text.{x['id']}", "label": x.get("label", x["id"]),
                            "required": bool(x.get("required"))} | ({"lines": True} if x.get("lines", 1) > 1 else {})
-                          for x in texts if x.get("column") == sid and not x.get("hidden") and not _fixed(x)]
+                          | ({"show_when": x["when"]} if x.get("when") else {})
+                          | ({"options": [str(c) for c in x["choices"]], "default": x.get("text", "")}
+                             if x.get("choices") else {})
+                          for x in texts if x.get("column") == sid and not x.get("hidden") and not _fixed(x)
+                          and not x.get("header")]
                + [{"key": f"_upload.{sid}.zoom", "label": "Size", "pills": ZOOMS, "when": f"_upload.{sid}.pic"},
                   {"key": f"_upload.{sid}.h", "label": "Across", "pills": ["Left", "Center", "Right"],
                    "when": f"_upload.{sid}.pic"},
@@ -208,22 +232,40 @@ def spec(stem: str) -> dict:
                    "when": f"_upload.{sid}.pic"},
                   {"key": f"_upload.{sid}.flip", "label": "Flip", "pills": ["No", "Yes"],
                    "when": f"_upload.{sid}.pic"}]}
+        if l.get("when"):                             # the column's fields go with it (see visible())
+            col["show_when"] = l["when"]
         if l.get("name_to"):
             col["name"] = f"text.{l['name_to']}"
+            col["name_from"] = "shown"                # the entry's name as the picker shows it (short, else name)
+        if l.get("face"):                             # picked pictures cut around their face (kept as an area)
+            col["upload"].update(face=l["face"] if isinstance(l["face"], dict) else {}, size=list(l["box"][2:]),
+                                 area_only=True)
         key = l.get("row") or f"_{sid}"
         if key not in by_row:
             by_row[key] = {"label": "" if key.startswith("_") else key, "columns": []}
             rows.append(by_row[key])
         by_row[key]["columns"].append(col)
+        head = [{"key": f"text.{x['id']}", "label": x.get("label", x["id"]), "required": bool(x.get("required"))}
+                | ({"show_when": x["when"]} if x.get("when") else {})
+                | ({"options": [str(c) for c in x["choices"]], "default": x.get("text", "")}
+                   if x.get("choices") else {})
+                for x in texts if x.get("column") == sid and x.get("header") and not x.get("hidden")
+                and not _fixed(x)]
+        if head:                                      # "header" texts: on the row's title line
+            by_row[key].setdefault("fields", []).extend(head)
     if len(rows) > 1 and all(len(r["columns"]) == 1 and not r["label"] for r in rows):
-        rows = [{"label": "", "columns": [c for r in rows for c in r["columns"]]}]
+        head = [f for r in rows for f in r.get("fields", [])]
+        rows = [{"label": "", "columns": [c for r in rows for c in r["columns"]]} | ({"fields": head} if head else {})]
     for r in rows:
         r["min_columns"] = 3
-    card = [{"key": f"text.{x['id']}", "label": x.get("label", x["id"]), "width": "rest",
-             "required": bool(x.get("required"))} | ({"lines": True} if x.get("lines", 1) > 1 else {})
+    card = [({"key": f"text.{x['id']}", "label": x.get("label", x["id"]), "options": [str(c) for c in x["choices"]],
+              "default": x.get("text", "")} if x.get("choices") else
+             {"key": f"text.{x['id']}", "label": x.get("label", x["id"]), "width": "rest",
+              "required": bool(x.get("required"))} | ({"lines": True} if x.get("lines", 1) > 1 else {})
+             | ({"show_when": x["when"]} if x.get("when") else {}))
             for x in texts if not x.get("column") and not x.get("hidden") and not _fixed(x)]
     return {"template": stem, "game": t.get("game", ""), "style": "", "any_style": True, "json": True,
-            "rows": rows, "card": card, "replaces": []}
+            "rows": rows, "card": card, "replaces": []} | ({"card_top": True} if t.get("form_top") else {})
 
 
 def config(stem: str, saved: dict | None) -> dict:
@@ -272,10 +314,10 @@ class Model:
         t = load(self.stem)
         errs = []
         for l in layers(t, "slot"):
-            if l.get("required") and slot_pic(t, cfg, l["id"])[0] is None:
+            if l.get("required") and shown(t, cfg, l) and slot_pic(t, cfg, l["id"])[0] is None:
                 errs.append(f"{l.get('label', l['id'])}: no picture chosen.")
         for l in layers(t, "text"):
-            if l.get("required") and not text_value(t, cfg, l["id"]).strip():
+            if l.get("required") and shown(t, cfg, l) and not text_value(t, cfg, l["id"]).strip():
                 errs.append(f"{l.get('label', l['id'])}: empty.")
         return errs
 
@@ -349,6 +391,40 @@ def picture(path) -> Image.Image:
     return got.copy()
 
 
+_loose: dict = {}
+
+
+def face_area(game: str, rel: str, aspect: float, framing: dict | None = None) -> list | None:
+    """The area of a Library picture around its face for a slot of that aspect (w / h), as [x0, y0, x1, y1] 0..1 of
+    the picture; None: no face. The face is the one games/<GAME>/framing.json knows (found once, or drawn by the
+    user in Starward / Anomaly: autoplace.entry); a slot's "face" keeps the area in the card's settings, the
+    picture file is never changed."""
+    from Template_Generator import autoplace, facecrop
+    game_dir = GAMES / game
+    path = game_dir / "pictures" / rel
+    try:
+        with Image.open(path) as im:
+            W, H = im.size
+        st = path.stat()
+    except OSError:
+        return None
+    e = autoplace.entry(game_dir, rel) or {}
+    face = e.get("face")
+    if not face and e.get("by") == "none":       # not found: looked for once more, less strict (not kept)
+        key = (str(path), st.st_mtime_ns)
+        if key not in _loose:
+            got = autoplace.working(game_dir, rel)
+            hits = facecrop.find_faces(got[0], min_neighbors=3) if got and facecrop.available() else []
+            _loose[key] = [hits[0][0] / got[1], hits[0][1] / got[1], (hits[0][0] + hits[0][2]) / got[1],
+                           (hits[0][1] + hits[0][3]) / got[1]] if hits else None
+        face = _loose[key]
+    if not face:
+        return None
+    x0, y0, x1, y1 = face
+    box = facecrop.frame((x0, y0, x1 - x0, y1 - y0), (W, H), aspect, **(framing or {}))
+    return [round(v / (W, H)[i % 2], 5) for i, v in enumerate(box)]
+
+
 def _draw_slot(card: Image.Image, stem: str, t: dict, l: dict, cfg: dict):
     from Template_Generator import filters
     path, up = slot_pic(t, cfg, l["id"])
@@ -357,6 +433,16 @@ def _draw_slot(card: Image.Image, stem: str, t: dict, l: dict, cfg: dict):
     chosen = up.get("look") or ""
     look = {} if chosen == "None" else filters.look(chosen or l.get("look", ""))
     im = picture(path)
+    crop = up.get("crop")                                  # the area kept (around the face): 0..1 of the picture
+    if "crop" not in up and l.get("face"):                 # (picked before it was found: found now, null = whole)
+        try:
+            crop = face_area(up.get("game") or t.get("game", ""), up["pic"], l["box"][2] / l["box"][3],
+                             l["face"] if isinstance(l["face"], dict) else None)
+        except Exception:
+            crop = None
+    if crop:
+        from Template_Generator import facecrop
+        im = facecrop.cut(im, [v * im.size[i % 2] for i, v in enumerate(crop)])
     if up.get("flip") == "Yes":
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
     x, y, w, h = [round(v) for v in l["box"]]
@@ -697,7 +783,7 @@ def compose(stem: str, cfg: dict) -> Image.Image:
     w, h = t.get("size", [1920, 1080])
     card = Image.new("RGBA", (int(w), int(h)), _rgba(t.get("background", "#000000"), 1.0))
     for l in t.get("layers", []):
-        if l.get("hidden") or _empty_only(t, cfg, l):
+        if l.get("hidden") or _empty_only(t, cfg, l) or not shown(t, cfg, l):
             continue
         kind = l.get("type")
         if kind == "shape":

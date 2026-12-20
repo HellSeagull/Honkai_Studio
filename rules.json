@@ -1,6 +1,6 @@
 {
   "_help": [
-    "One preset per subfolder name (SUPERSTRING, MEMORIAL, STARWARD, ANOMALY). Opening a folder picks the preset whose name it contains.",
+    "One preset per subfolder name (SUPERSTRING, MEMORIAL, STARWARD, ANOMALY, ODYSSEY). Opening a folder picks the preset whose name it contains.",
     "Each preset has its own 'rules' and optional 'settings' (overrides the app settings, e.g. music_volume).",
     "Order: 'name_rules' first (cuts written in the file name always win), then the preset's rules, then 'fallback_rules'.",
     "Rules are checked top to bottom; the FIRST rule whose 'match' fits the file name wins.",
@@ -73,7 +73,7 @@
     "                  share the first line when the chapters have one line less), and intro/content/outro above are unused.",
     "   description_vars (top of the file): version / week fallback when the Card page has none (the app suggests",
     "                  version / week / round / king from Template_Generator/games/<GAME>/gamedata.json: patch dates).",
-    "   team_size    : (STARWARD, ANOMALY) the character cards make the teams, team_size cards each, in list order:",
+    "   team_size    : (STARWARD, ANOMALY, ODYSSEY) the character cards make the teams, team_size cards each, in list order:",
     "                  each chapter line with ► gets the next full team (fewer than 16 cards in ANOMALY: the King stays ...),",
     "                  and the cards' hashtags are added to the card's hashtags. A card's character: the longest start of",
     "                  its name (split by _ and spaces) that is an entry of the Template Generator's descriptions.json",
@@ -82,6 +82,11 @@
     "                  The team line under the card's header becomes one line per team, each name with Eidolon +",
     "                  Superimposition read from the card picture: 22 Acheron | 01 Cipher | ... (E2 S2; S only for a",
     "                  5-star light cone, else 0). The chapter lines keep plain names.",
+    "   teams_by_difficulty : (ODYSSEY) how many teams of team_size each difficulty asks for: {\"1\": 2, \"2\": 3, \"3\": 4,",
+    "                  \"4\": 6} = 8 / 12 / 16 / 24 characters. {difficulty} (title, tags) = the difficulty whose team count",
+    "                  the character cards make (24 cards -> 6 teams -> 4), else the card's team line (one line per team).",
+    "                  The card (Template_Generator/templates/Starter_Odyssey) shows a row per team and hides the rows the",
+    "                  difficulty picked on the Card page doesn't use.",
     "   title (STARWARD, ANOMALY: presets with \"game\") can also use {version} {week} {king} {cycle} = the game's values in",
     "                  the Template Generator (top of its YouTube page), {mains} = the characters on the thumbnail (its",
     "                  team line, e.g. Acheron, Cyrene, Aha) and {total} = the sum of the chapters' scores (- 40000 pts),",
@@ -569,6 +574,112 @@
         },
         {
           "name": "ANOMALY content music: whole track",
+          "section": "music",
+          "match": "*",
+          "during": "content",
+          "start": "0:00",
+          "duration": 0,
+          "volume": 0.5
+        }
+      ],
+      "music": {
+        "volume": 0.35,
+        "during": "content",
+        "loop": false,
+        "fade_in": 2,
+        "fade_out": 4,
+        "duck": {
+          "threshold_db": -30,
+          "ratio": 6,
+          "attack_ms": 20,
+          "release_ms": 600
+        },
+        "loudness_lufs": -14
+      }
+    },
+    "ODYSSEY": {
+      "description": {
+        "title": "Odyssey : Difficulty {difficulty} | Honkai Star Rail v{version}",
+        "sample_cards": [
+          "Odyssey"
+        ],
+        "game": "HSR",
+        "team_size": 4,
+        "teams_by_difficulty": {
+          "1": 2,
+          "2": 3,
+          "3": 4,
+          "4": 6
+        },
+        "intro": "Intro+card",
+        "each_content": true,
+        "content": "Fight {n}",
+        "characters": "Characters",
+        "outro": "Outro",
+        "tags": "Honkai Star Rail, HSR, Honkai, 崩坏星穹铁道, 崩壊スターレイル, Odyssey, Difficulty {difficulty}, HSR {version}"
+      },
+      "settings": {},
+      "card_image": "",
+      "rules": [
+        {
+          "name": "ODYSSEY intro: 10s",
+          "section": "intro",
+          "match": "*",
+          "duration": 10
+        },
+        {
+          "name": "ODYSSEY card: 6s",
+          "section": "card",
+          "match": "*",
+          "duration": 6
+        },
+        {
+          "name": "ODYSSEY content: trim 1s both ends",
+          "section": "content",
+          "match": "*",
+          "start": 1,
+          "end": -1
+        },
+        {
+          "name": "ODYSSEY characters: 3s each",
+          "section": "characters",
+          "match": "*",
+          "duration": 3
+        },
+        {
+          "name": "ODYSSEY outro: 21s",
+          "section": "outro",
+          "match": "*",
+          "duration": 21
+        },
+        {
+          "name": "ODYSSEY Intro_Outro music: intro + card, then outro",
+          "section": "music",
+          "match": "Intro_Outro*",
+          "volume": 0.5,
+          "play": [
+            {
+              "during": "intro+card",
+              "start": "2:22",
+              "duration": 16
+            },
+            {
+              "during": "outro",
+              "start": "2:39",
+              "duration": 21
+            }
+          ]
+        },
+        {
+          "name": "ODYSSEY character cards music",
+          "section": "music",
+          "match": "characters*",
+          "during": "characters",
+          "start": "0:00",
+          "volume": 0.5
+        },
+        {
+          "name": "ODYSSEY content music: whole track",
           "section": "music",
           "match": "*",
           "during": "content",

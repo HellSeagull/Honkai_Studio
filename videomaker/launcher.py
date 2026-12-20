@@ -635,7 +635,18 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         if self.run_pick and self.run_pick in self.presets_here():
             return self.run_pick
         presets = [r.ident.preset for r in self.recs.values() if r.ident and r.ident.preset]
-        return self._most(presets, lambda r: r.ident.preset) if presets else ""
+        if presets:
+            return self._most(presets, lambda r: r.ident.preset)
+        # no recording read as a preset (a mode the screen reading doesn't know, e.g. ODYSSEY): the folder's name
+        # picks it, as rules.json says
+        key = (self.folder, id(self.book))
+        if getattr(self, "_folder_preset", (None, ""))[0] != key:
+            try:
+                got = self.book.detect(self.folder) or "" if self.folder else ""
+            except OSError:
+                got = ""
+            self._folder_preset = (key, got)
+        return self._folder_preset[1]
 
     def fit(self, text: str, size: int, weight: str, width: float) -> str:
         """text cut with … to fit width (96-dpi units), measured with the real font."""
@@ -652,7 +663,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
     def headline(self) -> str:
         p = self.preset()
         return {"MEMORIAL": "Memorial Arena", "SUPERSTRING": "Superstring", "STARWARD": "Starward",
-                "ANOMALY": "Anomaly"}.get(p) or _("Recordings")
+                "ANOMALY": "Anomaly", "ODYSSEY": "Odyssey"}.get(p) or _("Recordings")
 
     def short_folder(self) -> str:
         p = Path(self.folder)

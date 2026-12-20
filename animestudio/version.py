@@ -6,8 +6,8 @@ version into bin/<tag>/ (the old folder is left in place and can be removed by h
 """
 
 REPO = "HellSeagull/AnimeStudio"
-TAG = "v2026.12.17.2"
+TAG = "v2026.12.20"
 ZIP_NAME = f"AnimeStudio-CLI-{TAG}-win-x64.zip"
 ZIP_URL = f"https://github.com/{REPO}/releases/download/{TAG}/{ZIP_NAME}"
-SHA256 = "d8eee7f285dd81d5722e302c5c3705e43b704e63e416ef825f5d31f8133088e0"
+SHA256 = "b4d60812858671c9d931f5324c9fc451b2c944193a3bb535ba1ca89b2f2d5fe1"
 EXE_NAME = "AnimeStudio.CLI.exe"

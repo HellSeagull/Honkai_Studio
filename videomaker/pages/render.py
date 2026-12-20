@@ -6,7 +6,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from tkinter import filedialog
+from tkinter import filedialog, messagebox
 
 from studio.i18n import _, N_, ngettext
 from .. import cardstep as cs
@@ -67,52 +67,69 @@ class RenderPage:
         cover = proj.cover()
         pic = self.picture(cover) if cover else None
         cw = lx1 - ix0
-        ch = cw * 9 / 16
-        if pic is not None:
-            x0, y0, x1, y1 = p.B((ix0, y, ix0 + cw, y + ch))
-            p.composite(rounded_picture(pic, (x1 - x0, y1 - y0), p.K(14)), x0, y0)
-            is_thumb = cover == proj.thumbnail
-            tag = (_("THUMBNAIL") if is_thumb else _("CARD  ·  no thumbnail yet") if cs.thumb_templates(proj.preset)
-                   else _("CARD"))
-            tag = self.fit(tag, 8, "semi", cw - 44)
-            tb = (ix0 + 10, y + 10, ix0 + 26 + p.tw(tag, 8, "semi"), y + 32)
-            p.glass(tb, 11, tint=(10, 8, 30, 150))
-            p.text(tb[0] + 8, y + 21, tag, 8, "semi", fill=GOLD_HEX, anchor="w")
-        else:
-            p.glass((ix0, y, ix0 + cw, y + ch), 14, tint=(0, 0, 0, 60))
-            p.text(ix0 + cw / 2, y + ch / 2, self.fit(_("no thumbnail or card"), 11, "", cw - 20), 11, fill=FAINT, anchor="center")
-        y += ch + 18
-        p.text(ix0, y, fmt_len(total), 26, "semi")
-        p.text(ix0 + 150, y + 10, self.fit(ngettext("{n} clip", "{n} clips", n_clips).format(n=n_clips) + "  ·  "
-                                           + ngettext("{n} music track", "{n} music tracks", len(proj.music)).format(
-                                               n=len(proj.music)), 11, "", lx1 - ix0 - 150), 11, fill=DIM)
-        y += 52
-        p.text(ix0, y, _("OUTPUT"), 9, "semi", fill=GOLD_HEX)
-        y += 20
-        p.text(ix0, y, self.fit(out, 10, "", cw), 10, fill=WHITE)
-        y += 26
         txt = Path(out).with_suffix(".txt")
         chips = [(_("Change…"), "folder", self.pick_output, "rout"),
                  (_("Open folder"), "folder", lambda: self.open_output(out), "ropen"),
                  (_("Write description"), "edit", self.write_description, "rdesc"),
                  (_("Copy tags"), "check", self.copy_tags, "rtags")]
-        cx = ix0
+        # a short window (150 % on a 1080p screen): the gaps shrink by f and the picture gets smaller (still 16:9),
+        # so the lines under it stay in the panel
+        chip_rows, cx = 1, ix0
+        for label, *_x in chips:
+            bw = 46 + p.tw(label, 10, "semi")
+            if cx + bw > lx1 + 4:
+                chip_rows, cx = chip_rows + 1, ix0
+            cx += bw + 10
+        under = 18 + 52 + 20 + 26 + chip_rows * 38 + 6 + (2 * p.line_h(9) if Path(out).exists() else 0)
+        room = py1 - 16 - y
+        f = 1.0 if room >= cw * 9 / 16 + under else 0.8
+        ch = max(60, min(cw * 9 / 16, room - under * f))
+        tw_pic = ch * 16 / 9                                     # = cw unless the window is short
+        if pic is not None:
+            x0, y0, x1, y1 = p.B((ix0, y, ix0 + tw_pic, y + ch))
+            p.composite(rounded_picture(pic, (x1 - x0, y1 - y0), p.K(14)), x0, y0)
+            is_thumb = cover == proj.thumbnail
+            tag = (_("THUMBNAIL") if is_thumb else _("CARD  ·  no thumbnail yet") if cs.thumb_templates(proj.preset)
+                   else _("CARD"))
+            tag = self.fit(tag, 8, "semi", tw_pic - 44)
+            tb = (ix0 + 10, y + 10, ix0 + 26 + p.tw(tag, 8, "semi"), y + 32)
+            p.glass(tb, 11, tint=(10, 8, 30, 150))
+            p.text(tb[0] + 8, y + 21, tag, 8, "semi", fill=GOLD_HEX, anchor="w")
+        else:
+            p.glass((ix0, y, ix0 + tw_pic, y + ch), 14, tint=(0, 0, 0, 60))
+            p.text(ix0 + tw_pic / 2, y + ch / 2, self.fit(_("no thumbnail or card"), 11, "", tw_pic - 20), 11, fill=FAINT,
+                   anchor="center")
+        y += ch + 18 * f
+        p.text(ix0, y, fmt_len(total), 26, "semi")
+        p.text(ix0 + 150, y + 10, self.fit(ngettext("{n} clip", "{n} clips", n_clips).format(n=n_clips) + "  ·  "
+                                           + ngettext("{n} music track", "{n} music tracks", len(proj.music)).format(
+                                               n=len(proj.music)), 11, "", lx1 - ix0 - 150), 11, fill=DIM)
+        y += 52 * f
+        p.text(ix0, y, _("OUTPUT"), 9, "semi", fill=GOLD_HEX)
+        y += 20 * f
+        p.text(ix0, y, self.fit(out, 10, "", cw), 10, fill=WHITE)
+        y += 26 * f
+        cx, bh = ix0, 30 * f
         for label, ic, fn, key in chips:
             bw = 46 + p.tw(label, 10, "semi")
             if cx + bw > lx1 + 4:
-                cx, y = ix0, y + 38
-            box = (cx, y, cx + bw, y + 30)
+                cx, y = ix0, y + 38 * f
+            box = (cx, y, cx + bw, y + bh)
             p.glass(box, 15, tint=(255, 255, 255, 50 if self.hover_key == key else 22))
-            p.icon(cx + 18, y + 15, ic, 9)
-            p.text(cx + 32, y + 15, label, 10, "semi", anchor="w")
+            p.icon(cx + 18, y + bh / 2, ic, 9)
+            p.text(cx + 32, y + bh / 2, label, 10, "semi", anchor="w")
             self.hits.append((box, fn, key))
             cx += bw + 10
-        y += 44
+        y += 44 * f
         if Path(out).exists():
             st = Path(out).stat()
             when, size = time.strftime("%d/%m %H:%M", time.localtime(st.st_mtime)), cleanup.fmt_size(st.st_size)
-            text = (_("Already rendered {when}, {size}: rendering again replaces it (and its description).")
-                    if txt.exists() else _("Already rendered {when}, {size}: rendering again replaces it."))
+            if not self.drive_has_bin(out):
+                text = _("Already rendered {when}, {size}: this drive has no Recycle Bin, so rendering again asks you first.")
+            elif txt.exists():
+                text = _("Already rendered {when}, {size}: rendering again moves it (and its description) to the Recycle Bin.")
+            else:
+                text = _("Already rendered {when}, {size}: rendering again moves it to the Recycle Bin.")
             p.text(ix0, y, text.format(when=when, size=size), 9, fill=FAINT, width=cw, lines=2)
 
         # ---- right: video settings
@@ -130,39 +147,44 @@ class RenderPage:
         p.text(rx0 + 20, y + 8, _("VIDEO"), 9, "semi", fill=GOLD_HEX, anchor="w")
         y += 30
         res = f"{s.get('width')}x{s.get('height')}"
+        # rows 38 apart, closer in a short window (smaller fields below 30), the progress line kept under them
+        prog = 40 if (self.rendering or self.rprog[1]) else 0
+        step = max(25, min(38, (py1 - 32 - prog - y) / (len(rows_v) + 30 / 38)))
+        fh = min(28, step - 2)
+        c = fh / 2
         for label, key, kind, hint in rows_v:
-            p.text(rx0 + 28, y + 14, label, 10, fill=DIM, anchor="w")
+            p.text(rx0 + 28, y + c, label, 10, fill=DIM, anchor="w")
             if kind == "num":
                 e = self.sound_entry(key, s.get(key, ""))
-                self.widgets.append((e.frame, (fx, y, fx + 70, y + 28)))
-                p.text(fx + 80, y + 14, self.fit(hint, 8, "", ix1 - 12 - fx - 80), 8, fill=FAINT, anchor="w")
+                self.widgets.append((e.frame, (fx, y, fx + 70, y + fh)))
+                p.text(fx + 80, y + c, self.fit(hint, 8, "", ix1 - 12 - fx - 80), 8, fill=FAINT, anchor="w")
             elif kind == "bool":
                 on = bool(s.get(key, True))
-                box = (fx, y + 3, fx + 46, y + 25)
+                box = (fx, y + c - 11, fx + 46, y + c + 11)
                 p.pill(box, (YELLOW if on else (90, 84, 130)) + (255,))
-                p.circle(box[2] - 11 if on else box[0] + 11, y + 14, 16, (28, 26, 18, 255) if on else (220, 215, 240, 255))
-                p.text(fx + 80, y + 14, self.fit(hint if on else _("fitted whole, black bars"), 8, "", ix1 - 12 - fx - 80), 8,
+                p.circle(box[2] - 11 if on else box[0] + 11, y + c, 16, (28, 26, 18, 255) if on else (220, 215, 240, 255))
+                p.text(fx + 80, y + c, self.fit(hint if on else _("fitted whole, black bars"), 8, "", ix1 - 12 - fx - 80), 8,
                        fill=FAINT, anchor="w")
                 self.hits.append((box, lambda k=key: self.toggle_video(k), ("rbool", key)))
             else:
                 cur = res if key == "res" else str(s.get(key))
-                box = (fx, y + 1, fx + 230, y + 27)
+                box = (fx, y + 1, fx + 230, y + fh - 1)
                 p.glass(box, 13, tint=(255, 255, 255, 30))
-                p.text((box[0] + box[2]) / 2, y + 14, cur, 10, "semi", anchor="center")
+                p.text((box[0] + box[2]) / 2, y + c, cur, 10, "semi", anchor="center")
                 for d, ic, bx in ((-1, "left", box[0] + 14), (1, "right", box[2] - 14)):
                     hk = ("rcyc", key, d)
-                    p.icon(bx, y + 14, ic, 8, WHITE if self.hover_key == hk else DIM)
+                    p.icon(bx, y + c, ic, 8, WHITE if self.hover_key == hk else DIM)
                     self.hits.append(((bx - 13, box[1], bx + 13, box[3]), lambda k=key, d=d: self.cycle_video(k, d), hk))
                 if key == "codec":
-                    y += 30
-                    p.text(fx + 230, y + 8, self.fit(_(self.CODEC_HINTS[cur]) if cur in self.CODEC_HINTS else "", 8, "", fx + 230 - rx0 - 28), 8,
+                    y += 30 * step / 38
+                    p.text(fx + 230, y + 8 * step / 38, self.fit(_(self.CODEC_HINTS[cur]) if cur in self.CODEC_HINTS else "", 8, "", fx + 230 - rx0 - 28), 8,
                            fill=FAINT, anchor="e")
-            y += 38
+            y += step
 
         # ---- progress
         f, msg = self.rprog
         if self.rendering or msg:
-            by0 = py1 - 90
+            by0 = min(py1 - 90, max(y, py1 - 32 - prog) + 4)
             p.rect((rx0 + 28, by0, ix1 - 28, by0 + 8), (255, 255, 255, 30))
             p.rect((rx0 + 28, by0, rx0 + 28 + (ix1 - rx0 - 56) * max(0.0, min(1.0, f)), by0 + 8), YELLOW + (255,))
             p.text(rx0 + 28, by0 + 18, self.fit(f"{f * 100:4.1f} %   {msg}", 10, "", ix1 - rx0 - 56), 10, fill=DIM)
@@ -172,7 +194,9 @@ class RenderPage:
                                              "render")
             self.round_button(p, w - 36 - 37, by + bh / 2, "close", self.cancel_render, "rcancel")
         else:
-            bx, by, bw, bh = self.big_button(p, w, h, _("Render video"), self.start_render, True, "render")
+            # over an existing video (recycled first) Enter doesn't start it: a render replaces it and takes minutes
+            bx, by, bw, bh = self.big_button(p, w, h, _("Render video"), self.start_render, True, "render",
+                                             primary=not Path(out).exists())
             self.round_button(p, w - 36 - 37, by + bh / 2, "folder", lambda: self.open_output(out), "rfolder")
 
     def toggle_video(self, key):
@@ -241,11 +265,14 @@ class RenderPage:
         if not got:
             return
         proj, rules, out = got
+        out, note = self.make_room(proj, out)
+        if out is None:
+            return
         self.remember_music()
         import copy
         proj = copy.deepcopy(proj)                 # edits made while it renders don't change this render
         self.rendering, self.rprog = True, (0.0, _("Starting…"))
-        self.message = _("Rendering {name}…").format(name=Path(out).name)
+        self.message = _("Rendering {name}…").format(name=Path(out).name) + (f"  ·  {note}" if note else "")
         self.renderer = Renderer(proj, rules, lambda f, m: self.calls.put(
             lambda f=f, m=m: (setattr(self, "rprog", (f, tr_message(m, _))), self.redraw_later())))
 
@@ -269,6 +296,47 @@ class RenderPage:
                 self.calls.put(lambda: self.render_end(_("⚠ Render failed: {error}").format(error=msg[:300]), (0.0, "")))
         threading.Thread(target=work, daemon=True).start()
         self.redraw()
+
+    def drive_has_bin(self, path) -> bool:
+        """cleanup.has_recycle_bin, remembered per drive (asked at every repaint of the note)."""
+        drive = os.path.splitdrive(os.path.abspath(str(path)))[0].lower()
+        bins = self.__dict__.setdefault("_drive_bins", {})
+        if drive not in bins:
+            bins[drive] = cleanup.has_recycle_bin(path)
+        return bins[drive]
+
+    def make_room(self, proj, out) -> tuple[str | None, str]:
+        """Before a render over an existing video: the old one (and its description) goes to the Recycle Bin, never
+        deleted for good. Returns (output to render to, note for the notices), or (None, "") to not render."""
+        old = Path(out)
+        if not old.exists():
+            return out, ""
+        files = [old] + ([old.with_suffix(".txt")] if old.with_suffix(".txt").exists() else [])
+        _done, failed = cleanup.recycle(files)
+        if not old.exists():
+            return out, _("the previous render is in the Recycle Bin")
+        new = cleanup.free_path(old)
+        if old in failed and self.drive_has_bin(old):    # open in a player, or "No" to Windows' question
+            self.message = _("⚠ Couldn't move the old {name} to the Recycle Bin (is it open in a player?): close it, "
+                             "then render again.").format(name=old.name)
+            self.redraw()
+            return None, ""
+        if old in failed:                                # a drive without a Recycle Bin (USB stick, network share)
+            ans = messagebox.askyesnocancel(
+                _("Render again"),
+                _("{name} is on a drive without a Recycle Bin: replacing it would delete the old video for good.\n\n"
+                  "Yes: render to a new file, {new}.\nNo: replace the old video for good.\nCancel: don't render.")
+                .format(name=old.name, new=new.name), parent=self)
+            if ans is None:
+                return None, ""
+            if ans is False:
+                return out, ""
+            note = _("rendered to a new file, {new}").format(new=new.name)
+        else:                                            # a test file (checks.json): recycle() never touches it
+            note = _("{name} is a test file (checks.json): rendered to {new} instead").format(name=old.name, new=new.name)
+        proj.settings["output"] = str(new).replace("\\", "/")   # the project's output from now on (Done page)
+        self.save_clips()
+        return str(new), note
 
     def render_end(self, message, prog):
         self.rendering, self.renderer, self.rprog = False, None, prog

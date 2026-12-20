@@ -39,13 +39,18 @@ edge://apps if you like). You can delete those files once you are happy with the
 
 ## Data (all local)
 
-- `data/StarRailRes/`: game data and images (Mar-7th/StarRailRes, only the folders the card uses:
-  `index_new/en`, `index_new/fr`, icons, character and light cone art).
-- `data/enka-api-docs/`: Enka's own lookup tables and API docs, kept as a backup.
-- `update-data.bat`: pulls new characters/light cones/relics after a game update. Not needed
-  otherwise. To add another language, run inside `data/StarRailRes`:
-  `git sparse-checkout add index_new/de` (codes: cn cht de en es fr id jp kr pt ru th vi), then
-  add it to `LANGS` in `cardmaker/data.py`.
+- `data/StarRailRes/`: game data and images from [Mar-7th/StarRailRes](https://github.com/Mar-7th/StarRailRes), only
+  the folders the card uses (`index_new/en`, `index_new/fr`, icons, character and light cone art; about 760 MB).
+  It is not in the Honkai Studio download: the first time you open Card Maker, its page offers a **Download**
+  button and fetches it once (no git needed; progress shown, Cancel leaves nothing half-written). The files stay on
+  this computer.
+- `update-data.bat`: gets new characters/light cones/relics after a game update (only new or changed files are
+  downloaded). Not needed otherwise. Older installs where `data/StarRailRes` is a git checkout keep using `git pull`.
+  Same thing by hand: `..\.venv\Scripts\python -m cardmaker.download` from this folder.
+- `data/enka-api-docs/` (older installs only): Enka's lookup tables and API docs, a backup the app doesn't read.
+- Another game text language: add its code (cn cht de en es fr id jp kr pt ru th vi) as `index_new/<code>` to
+  `FOLDERS` in `cardmaker/download.py` and to `LANGS` in `cardmaker/data.py`, then run `update-data.bat`
+  (git checkout: `git sparse-checkout add index_new/<code>` inside `data/StarRailRes`).
 
 ## How stats are computed (`cardmaker/data.py`, ported from the web app's `calc.js`)
 

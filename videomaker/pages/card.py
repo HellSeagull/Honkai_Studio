@@ -184,7 +184,8 @@ class CardPage:
             thumb = d is not None and "THUMBNAIL" in d.title.upper()
             ready = d is not None and not self.tg_reading and not self.sf_missing(d)
             bx, by, bw, bh = self.big_button(p, w, h, _("Generate thumbnail") if thumb else _("Generate card"),
-                                             self.tg_generate if ready else lambda: None, ready, "gen")
+                                             self.tg_generate if ready else lambda: None, ready, "gen",
+                                             primary=not self.tg_overwrites(d))
         self.round_button(p, w - 36 - 37, by + bh / 2, "back", lambda: self.show_page("video"), "back")
 
     def layout_no_template(self, p: "Paint", box, w: float, h: float, preset: str):

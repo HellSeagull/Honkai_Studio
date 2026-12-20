@@ -19,7 +19,7 @@ import re
 import shutil
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog
+from tkinter import filedialog, messagebox
 
 from PIL import Image
 
@@ -601,11 +601,20 @@ class EditorPage(CanvasPage, tk.Frame):
             return None
 
     def recycle_template(self):
-        from videomaker.cleanup import recycle
+        from videomaker.cleanup import has_recycle_bin, recycle
         stem = self.stem
-        done, failed = recycle([jt.folder(stem)])
-        if failed:
-            self.message = _("{stem} could not be moved to the Recycle Bin.").format(stem=stem)
+        if not stem:
+            return
+        where = jt.folder(stem)
+        if not messagebox.askyesno(_("Recycle template"), _(
+                "Move the template {stem} to the Recycle Bin?\n\nIts whole folder goes: template.json and its "
+                "pictures. Restore it from the Recycle Bin to get it back.").format(stem=stem), parent=self):
+            return
+        done, failed = recycle([where], folders=True)
+        if where.exists():                      # failed, skipped (holds a test file) or no Recycle Bin: it stays
+            self.message = (_("{stem} stays: its drive has no Recycle Bin, so it would be deleted for good.")
+                            if failed and not has_recycle_bin(where)
+                            else _("{stem} could not be moved to the Recycle Bin.")).format(stem=stem)
             return self.redraw_later()
         stems = jt.stems()
         self.stem = stems[0] if stems else ""
@@ -699,16 +708,26 @@ class EditorPage(CanvasPage, tk.Frame):
         y = y0 + 16
         p.text(X, y + 14, self.fit(_("TEMPLATES"), 10, "semi", X1 - X), 10, "semi", fill=GOLD_HEX, anchor="w")
         y += 34
-        for stem in jt.stems():
+        # rows 32 apart, closer in a short window so what is under the list keeps its room (4 layer rows, or the
+        # new-template form with 2 "Start from" choices); the form open in a window too short for both: the list
+        # waits until it is closed
+        stems = jt.stems()
+        form = self.adding == "new"
+        room = y1 - y - 42 - (6 + 24 + 22 + 4 * 26 if not form else 18 + 28 + 34 + 18 + 34 + 18 + 2 * 28 + 50)
+        rp = max(22, min(32, room / max(1, len(stems))))
+        if form and len(stems) * rp > room:
+            stems = []
+        fs = 10 if rp >= 28 else 9
+        for stem in stems:
             on = stem == self.stem
-            b = (X - 6, y, X1 + 6, y + 28)
+            b = (X - 6, y, X1 + 6, y + rp - 4)
             if on:
                 p.pill(b, (255, 255, 255, 40), False)
             title = jt.load(stem).get("title", stem)
-            p.text(X, y + 14, self.fit(title, 10, "semi" if on else "", X1 - X), 10, "semi" if on else "",
+            p.text(X, y + (rp - 4) / 2, self.fit(title, fs, "semi" if on else "", X1 - X), fs, "semi" if on else "",
                    fill=WHITE if on else DIM, anchor="w")
             self.hits.append((b, lambda s=stem: self.open_template(s), f"tpl:{stem}"))
-            y += 32
+            y += rp
         self.button(p, (X, y + 4, X1, y + 30), _("+ New template"), self.toggle_new, "newtpl", on=self.adding == "new")
         y += 42
         if self.adding != "new":

@@ -119,6 +119,7 @@ class MusicPage:
 
     def layout_music(self, p: "Paint", w: float, h: float, cols):
         proj = self.clips_project(cols)
+        self.sound_box = None
         px0, py0, px1, py1 = 120, 160, w - 36, h - 140
         p.glass((px0, py0, px1, py1), 20)
         self.notices(p, w, h, self.message or _("The bars show where each track plays in the video. "
@@ -300,46 +301,82 @@ class MusicPage:
     def draw_sound(self, p, x0, x1, y, y1):
         s = self.cproj.settings
         p.glass((x0, y, x1, y1), 16, tint=(10, 8, 30, 70))
+        top = y
         y += 16
         # fields where the longest hint (and the ‹ during › box, 180 wide) still fit inside the panel
         hint_w = max((p.tw(_(it[3]), 8) for _g, items in self.SOUND for it in items if it[3]), default=0)
         fx = x1 - 20 - max(110, 72 + hint_w)
-        # rows closer together when the panel is short (every setting stays inside it)
-        n_rows, n_groups = sum(len(items) for _g, items in self.SOUND), len(self.SOUND)
-        step = max(28, min(34, (y1 - y - 16 - n_groups * 32) / n_rows))
-        for group, items in self.SOUND:
+        # rows closer together when the panel is short (down to 25, smaller fields); still too short (150 % on a
+        # 1080p screen): the groups that fit, the wheel over the panel shows the others
+        n_groups = len(self.SOUND)
+        first = max(0, min(getattr(self, "sound_first", 0), n_groups - 1))
+        shown = self.SOUND[first:]
+        n_rows = sum(len(items) for _g, items in shown)
+        step = max(25, min(34, (y1 - y - 16 - len(shown) * 32) / n_rows))
+        gap = 8 if step >= 28 else 4
+        fh = min(28, step - 2)                           # field height
+        c = fh / 2                                       # row centre
+        need = sum(24 + len(items) * step + gap for _g, items in shown)
+        more = first > 0 or y + need > y1 - 8
+        bottom = y1 - (22 if more else 8)
+        last = first
+        for gi, (group, items) in enumerate(shown):
+            if gi and y + 24 + len(items) * step > bottom:
+                break
+            last = first + gi
             p.text(x0 + 20, y + 8, self.fit(_(group), 9, "semi", x1 - x0 - 36), 9, "semi", fill=GOLD_HEX, anchor="w")
             y += 24
             for key, label, kind, hint in items:
-                p.text(x0 + 28, y + 14, self.fit(_(label), 10, "", fx - (70 if kind == "during" else 0) - x0 - 36), 10,
+                p.text(x0 + 28, y + c, self.fit(_(label), 10, "", fx - (70 if kind == "during" else 0) - x0 - 36), 10,
                        fill=DIM, anchor="w")
                 if kind == "num":
                     e = self.sound_entry(key, s.get(key, ""))
-                    self.widgets.append((e.frame, (fx, y, fx + 64, y + 28)))
+                    self.widgets.append((e.frame, (fx, y, fx + 64, y + fh)))
                     if hint:
-                        p.text(fx + 72, y + 14, self.fit(_(hint), 8, "", x1 - 12 - fx - 72), 8, fill=FAINT, anchor="w")
+                        p.text(fx + 72, y + c, self.fit(_(hint), 8, "", x1 - 12 - fx - 72), 8, fill=FAINT, anchor="w")
                 elif kind == "bool":
                     on = bool(s.get(key))
                     hk = ("sbool", key)
-                    box = (fx, y + 3, fx + 46, y + 25)
+                    box = (fx, y + c - 11, fx + 46, y + c + 11)
                     p.pill(box, (YELLOW if on else (90, 84, 130)) + (255,))
                     kx = box[2] - 11 if on else box[0] + 11
-                    p.circle(kx, y + 14, 16, (28, 26, 18, 255) if on else (220, 215, 240, 255))
-                    p.text(fx + 54, y + 14, _("on") if on else _("off"), 9, fill=WHITE if on else FAINT, anchor="w")
+                    p.circle(kx, y + c, 16, (28, 26, 18, 255) if on else (220, 215, 240, 255))
+                    p.text(fx + 54, y + c, _("on") if on else _("off"), 9, fill=WHITE if on else FAINT, anchor="w")
                     self.hits.append((box, lambda k=key: self.toggle_setting(k), hk))
                 else:   # during: ‹ value ›
                     cur = s.get(key, "all")
-                    box = (fx - 70, y + 1, fx + 110, y + 27)
+                    box = (fx - 70, y + 1, fx + 110, y + fh - 1)
                     p.glass(box, 13, tint=(255, 255, 255, 30))
-                    p.text((box[0] + box[2]) / 2, y + 14, cur, 10, "semi", anchor="center")
+                    p.text((box[0] + box[2]) / 2, y + c, cur, 10, "semi", anchor="center")
                     for d, ic, bx in ((-1, "left", box[0] + 14), (1, "right", box[2] - 14)):
                         hk = ("sdur", d)
-                        p.icon(bx, y + 14, ic, 8, WHITE if self.hover_key == hk else DIM)
+                        p.icon(bx, y + c, ic, 8, WHITE if self.hover_key == hk else DIM)
                         self.hits.append(((bx - 13, box[1], bx + 13, box[3]), lambda d=d: self.cycle_during(d), hk))
                 y += step
-            y += 8
-            if y > y1 - 30:
-                break
+            y += gap
+        self.sound_box = (x0, top, x1, y1, first, last < n_groups - 1)    # on_wheel: the other groups
+        if more:
+            n = sum(len(items) for _g, items in self.SOUND)
+            a = sum(len(items) for _g, items in self.SOUND[:first])
+            b = sum(len(items) for _g, items in self.SOUND[:last + 1])
+            p.text(x1 - 14, y1 - 6, _("{first}-{last} of {n}  ·  scroll for more").format(first=a + 1, last=b, n=n), 8,
+                   fill=FAINT, anchor="se")
+
+    def wheel_sound(self, e) -> bool:
+        """The wheel over the sound settings, when they don't all fit: one group up / down."""
+        box = getattr(self, "sound_box", None)
+        x, y = e.x / self.k, e.y / self.k
+        if not box or not (box[0] <= x <= box[2] and box[1] <= y <= box[3]):
+            return False
+        first, can_down = box[4], box[5]
+        if e.delta < 0 and can_down:
+            self.sound_first = first + 1
+        elif e.delta > 0 and first > 0:
+            self.sound_first = first - 1
+        else:
+            return True
+        self.redraw_later()
+        return True
 
     # -- music edits
     def remember_music(self):

@@ -82,6 +82,35 @@ def read_state() -> dict:
         return {}
 
 
+MIN_W, MIN_H = 1180, 720   # the smallest window the pages are drawn for (logical px), when the screen has room
+FRAME_W, FRAME_H = 16, 60  # about what the title bar and borders take at 100 % (scaled by k)
+
+
+def work_area() -> tuple[int, int] | None:
+    """The main screen's work area (without the taskbar) in pixels, or None when Windows can't say."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        r = wintypes.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(r), 0):   # SPI_GETWORKAREA
+            w, h = r.right - r.left, r.bottom - r.top
+            if w > 0 and h > 0:
+                return w, h
+    except Exception:
+        pass
+    return None
+
+
+def min_size(k: float, sw: int, sh: int, area: tuple[int, int] | None = ...) -> tuple[int, int]:
+    """The window's minimum size in pixels: MIN_W × MIN_H scaled, but never bigger than the work area (with the title
+    bar and borders), so at 150 % on a 1080p screen the bottom buttons stay above the taskbar."""
+    if area is ...:
+        area = work_area()
+    aw, ah = area or (int(sw * 0.9), int(sh * 0.9))
+    return (max(400, min(int(MIN_W * k), aw - int(FRAME_W * k))),
+            max(300, min(int(MIN_H * k), ah - int(FRAME_H * k))))
+
+
 def _first_run() -> bool:
     try:
         from studio import firstrun
@@ -100,7 +129,7 @@ class Shell(BaseTk):
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
         W, H = min(int(1360 * self.k), int(sw * 0.92)), min(int(840 * self.k), int(sh * 0.88))
         self.geometry(f"{W}x{H}+{(sw - W) // 2}+{max(0, (sh - H) // 2 - 20)}")
-        self.minsize(int(1180 * self.k), int(720 * self.k))
+        self.minsize(*min_size(self.k, sw, sh))
         style_window(self)
         self.state("zoomed")
         self.views: dict[str, tk.Frame] = {}
@@ -125,7 +154,31 @@ class Shell(BaseTk):
         if first:                                         # Settings › Setup instead of the last mode (studio/firstrun)
             self.views["settings"].show_page("setup")
         self.after(3000, self.round_notice)
+        self.after(4000, self.reminders_here)
         self.after(WARM_AFTER_MS, self._start_warm)
+
+    saves_off = False      # an import started (Settings › Update): no mode writes its state over the imported files
+
+    def say(self, message: str):
+        """A message in the Notices of the mode on screen (printed when it has none)."""
+        view = self.views.get(self.active)
+        if view is not None and hasattr(view, "redraw_later"):
+            view.message = message
+            view.redraw_later()
+        else:
+            print(message)
+
+    def reminders_here(self):
+        """Round reminders that start with Windows from another folder (the previous version's) start from this one
+        now (studio/watcher.take_over); said once, when it moves them."""
+        try:
+            from studio import watcher
+            note = watcher.take_over()
+        except Exception as e:
+            print("reminders:", e)
+            return
+        if note:
+            self.say(note)
 
     def round_notice(self):
         """Every minute: a new round whose reminder time has come (studio/rounds.py, calendar.json "reminders") asks
@@ -482,7 +535,7 @@ class Shell(BaseTk):
             ok = getattr(v, "can_close", None)
             if ok and not ok():
                 return
-        for v in shown:
+        for v in shown if not self.saves_off else ():
             save = getattr(v, "save", None)
             if save:
                 try:

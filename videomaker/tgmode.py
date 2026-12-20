@@ -168,7 +168,7 @@ class TemplateMode(TemplatePage, CanvasPage, tk.Frame):
         else:
             ready = d is not None and not self.tg_reading and not self.sf_missing(d)
             bx, by, bw, bh = self.big_button(p, w, h, _("Generate"), self.tg_generate if ready else lambda: None,
-                                             ready, "gen")
+                                             ready, "gen", primary=not self.tg_overwrites(d))
 
         def open_out():
             import os

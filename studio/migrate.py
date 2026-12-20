@@ -21,6 +21,10 @@ folder is only read: nothing in it is changed, moved or deleted, so it stays a c
   3. Paths into the old folder written in your settings and projects (card folder, projects' rules file…) are pointed
      at this folder when the same file or folder exists here.
 
+plan(old) measures an import first and writes nothing (files, bytes, free space: Settings › Update refuses to start
+when the drive is too small). run() stops between two files when asked (stop(): report.cancelled) and at a full drive
+(report.full); the files copied before stay. The report summarises long lists (the first few, then how many more).
+
 Stdlib only (tools/make_release.py imports EDITABLE and BASE_DIR).
 """
 from __future__ import annotations
@@ -30,6 +34,7 @@ import fnmatch
 import json
 import os
 import shutil
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -48,6 +53,12 @@ USER_FILES = [
     "Template_Generator/*.xcf", "Recorder/assets/icon*.png", "Recorder/assets/icon*.ico",
     "Card_Maker/app/icon-source.png", "Card_Maker/app/card-maker.ico", "Card_Maker/web/icon-*.png",
 ]
+# kept copies of entries deleted in the app (videomaker/cleanup.keep_deleted: a list, newest last): copied like your
+# files, but merged with one this folder already has (its entries, then the old folder's it doesn't have)
+DELETED = ["Template_Generator/filters.deleted.json", "Template_Generator/games/*/library.deleted.json"]
+USER_FILES += DELETED
+# a .deleted.json keep_deleted() couldn't read, set aside: copied as is
+USER_FILES += ["Template_Generator/filters.deleted.bad*.json", "Template_Generator/games/*/library.deleted.bad*.json"]
 # your own folders (glob patterns): every file in them is copied
 USER_FOLDERS = [
     "icons/backgrounds", "Template_Generator/output", "Template_Generator/games/*/pictures",
@@ -70,6 +81,12 @@ SKIP_SUFFIXES = (".pyc", ".tmp")              # (.import.tmp: a copy this import
 CODE_SUFFIXES = (".py", ".pyw", ".bat", ".cmd", ".ps1")
 APP_SUFFIXES = CODE_SUFFIXES + (".md", ".json")  # in a folder (code one level down too): one of the app's own
 BIG = 64 * 1024 * 1024                        # bigger files of the same size count as the same (models, tools)
+
+MARGIN = 200 * 1024 * 1024                    # free space kept on top of what the import needs (at least)
+DISK_FULL_ERRNO = 28                          # ENOSPC
+DISK_FULL_WINERROR = (112, 39)                # ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL
+SHOW_ERRORS = 3                               # the report names the first few problems, then counts the rest
+SHOW_FILES = 6                                # (and the first few files of each list)
 
 MISSING = object()                            # a key one side doesn't have
 UNKNOWN = object()                            # no base copy: the old folder predates .release/base
@@ -141,6 +158,29 @@ def merge(base, mine, new):
 
 
 # ------------------------------------------------------------------ files
+class DiskFull(OSError):
+    """The new folder's drive is full: the import stops (every file after it would fail the same way)."""
+
+
+def disk_full(e: BaseException) -> bool:
+    return isinstance(e, DiskFull) or (isinstance(e, OSError) and (
+        e.errno == DISK_FULL_ERRNO or getattr(e, "winerror", None) in DISK_FULL_WINERROR))
+
+
+def size_text(n: float) -> str:
+    """A size for people: MB below 1 GB, GB with one decimal above (translated units)."""
+    mb = n / (1024 * 1024)
+    if mb < 1024:
+        return _("{n} MB").format(n=max(1, round(mb)) if n else 0)
+    return _("{n} GB").format(n=f"{mb / 1024:.1f}")
+
+
+def time_left_text(seconds: float) -> str:
+    if seconds < 60:
+        return _("less than a minute left")
+    return _("about {n} min left").format(n=round(seconds / 60))
+
+
 def _skipped(rel: Path) -> bool:
     return (any(p in SKIP_PARTS or p.startswith("_backup") for p in rel.parts)
             or rel.name.endswith(SKIP_SUFFIXES))
@@ -262,23 +302,52 @@ class Report:
     merged: list[str] = field(default_factory=list)     # app files merged with your changes
     previous: list[str] = field(default_factory=list)   # your copy saved as .previous (not merged)
     repointed: list[str] = field(default_factory=list)  # settings / projects whose paths now point here
+    not_repointed: list[str] = field(default_factory=list)   # copied, but their paths couldn't be rewritten
     errors: list[str] = field(default_factory=list)
+    cancelled: bool = False                              # Cancel: stopped between two files
+    full: str = ""                                       # the drive filled up: the file it stopped at
+
+    @property
+    def stopped(self) -> bool:
+        return self.cancelled or bool(self.full)
+
+    @staticmethod
+    def _few(items: list[str], sep: str = ", ", show: int = SHOW_FILES) -> str:
+        """The first few items, then how many more (a long list never fills the page)."""
+        text = sep.join(items[:show])
+        more = len(items) - show
+        if more > 0:
+            text += " " + ngettext("(and {n} more)", "(and {n} more)", more).format(n=more)
+        return text
 
     def lines(self) -> list[str]:
-        out = [ngettext("{n} file copied.", "{n} files copied.", self.copied).format(n=self.copied)]
+        if self.full:
+            out = [_("⚠ The import stopped: the drive of this folder is full ({file}). Free some space, then import "
+                     "again: files already here are skipped.").format(file=self.full)]
+        elif self.cancelled:
+            out = [_("Import cancelled between two files. Import again to finish it: files already here are "
+                     "skipped.")]
+        else:
+            out = []
+        out.append(ngettext("{n} file copied.", "{n} files copied.", self.copied).format(n=self.copied))
         if self.merged:
             out.append(_("Merged (your changes kept, the new version's other changes and additions added): {files}").format(
-                files=", ".join(self.merged)))
+                files=self._few(self.merged)))
         if self.previous:
             out.append(_("Not merged, this version's copy kept; yours saved next to it as .previous: {files}").format(
-                files=", ".join(self.previous)))
+                files=self._few(self.previous)))
         if self.replaced:
             out.append(_("This folder's own copies, kept before they were replaced: {files}").format(
-                files=", ".join(self.replaced)))
+                files=self._few(self.replaced)))
         if self.repointed:
-            out.append(_("Paths into the old folder now point here: {files}").format(files=", ".join(self.repointed)))
+            out.append(_("Paths into the old folder now point here: {files}").format(files=self._few(self.repointed)))
+        if self.not_repointed:
+            out.append(_("⚠ Still pointing at the old folder (couldn't be rewritten): {files}").format(
+                files=self._few(self.not_repointed, "; ", SHOW_ERRORS)))
         if self.errors:
-            out.append(_("⚠ Not copied: {files}").format(files="; ".join(self.errors)))
+            n = len(self.errors)
+            out.append(ngettext("⚠ {n} file not copied: {files}", "⚠ {n} files not copied: {files}", n).format(
+                n=n, files=self._few(self.errors, "; ", SHOW_ERRORS)))
         return out
 
 
@@ -336,8 +405,9 @@ def _preset_names(*roots: Path) -> list[str]:
     return names
 
 
-def _sources(old: Path, new: Path) -> list[tuple[Path, Path]]:
-    """(file in old, where it goes in new) for every file of yours."""
+def _sources(old: Path, new: Path, folders: list[Path] | None = None) -> list[tuple[Path, Path]]:
+    """(file in old, where it goes in new) for every file of yours. Writes nothing: folders (when given) gets the
+    folders of yours to create in new (an empty folder of yours exists there too)."""
     out: list[tuple[Path, Path]] = []
 
     def tree(folder: Path, skip_output: bool = False):
@@ -346,7 +416,8 @@ def _sources(old: Path, new: Path) -> list[tuple[Path, Path]]:
         rel_folder = folder.relative_to(old)
         if _skipped(rel_folder):
             return
-        (new / rel_folder).mkdir(parents=True, exist_ok=True)     # an empty folder of yours exists here too
+        if folders is not None:
+            folders.append(new / rel_folder)
         for top, dirs, names in os.walk(folder, followlinks=False):
             here = Path(top)
             dirs[:] = [d for d in dirs if not _linked(here / d)
@@ -390,11 +461,29 @@ def _repointed_same(src: Path, dst: Path, old: Path, new: Path) -> bool:
     return a is not MISSING and b is not MISSING and repoint(a, old, new) == b
 
 
+def _merge_deleted(src: Path, dst: Path, rel: str, rep: Report) -> bool | None:
+    """A .deleted.json both folders have: this folder's entries, then the old folder's ones it lacks (nothing is
+    lost, so no .before-import copy). None when one of them isn't a JSON list (then copied like any file)."""
+    mine, here = _read_json(src), _read_json(dst)
+    if not isinstance(mine, list) or not isinstance(here, list):
+        return None
+    out = here + [x for x in mine if x not in here]
+    if out == here:
+        return False
+    _write_json(dst, out, dst.read_text(encoding="utf-8"))
+    rep.merged.append(rel)
+    return True
+
+
 def _copy(src: Path, dst: Path, rel: str, rep: Report, old: Path | None = None, new: Path | None = None) -> bool:
     try:
         if dst.exists():
             if same_file(src, dst) or (old is not None and _repointed_same(src, dst, old, new)):
                 return False
+            if any(fnmatch.fnmatch(rel, p) for p in DELETED):
+                done = _merge_deleted(src, dst, rel, rep)
+                if done is not None:
+                    return done
             keep = _backup(dst)                       # never written over: a later import adds -2, -3…
             rep.replaced.append(_rel_like(rel, keep))
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -402,6 +491,8 @@ def _copy(src: Path, dst: Path, rel: str, rep: Report, old: Path | None = None, 
         rep.copied += 1
         return True
     except OSError as e:
+        if disk_full(e):
+            raise DiskFull(e.errno, e.strerror, rel) from e
         rep.errors.append(f"{rel} ({e.strerror or e})")
         return False
 
@@ -439,6 +530,8 @@ def _merge_file(old: Path, new: Path, rel: str, rep: Report):
         _write_json(new_p, merged, like)
         rep.merged.append(rel)
     except OSError as e:
+        if disk_full(e):
+            raise DiskFull(e.errno, e.strerror, rel) from e
         rep.errors.append(f"{rel} ({e.strerror or e})")
 
 
@@ -447,6 +540,8 @@ def _keep_previous(mine_p: Path, new_p: Path, rel: str, rep: Report):
         _atomic_copy(mine_p, backup_name(new_p, "previous"))
         rep.previous.append(rel)
     except OSError as e:
+        if disk_full(e):
+            raise DiskFull(e.errno, e.strerror, rel) from e
         rep.errors.append(f"{rel} ({e.strerror or e})")
 
 
@@ -460,21 +555,108 @@ def editable_files(root: Path) -> list[str]:
     return out
 
 
-def run(old: Path, new: Path = ROOT, progress: Callable[[str], None] | None = None) -> Report:
-    """Copy and merge everything of yours from old into new (see the module text). old is only read."""
+@dataclass
+class Plan:
+    """What an import would copy, measured before it starts (nothing written)."""
+    old: Path
+    new: Path
+    files: list[tuple[Path, Path]]
+    folders: list[Path]
+    total: int                                # bytes of the files to copy
+    need: int                                 # bytes it may write (copies + backups of this folder's files)
+    free: int | None                          # free bytes on this folder's drive (None: unknown)
+
+    @property
+    def enough(self) -> bool:
+        return self.free is None or self.free >= self.need + max(MARGIN, self.need // 20)
+
+    def refusal(self) -> str:
+        """"" when there is room, else why the import doesn't start (translated)."""
+        if self.enough:
+            return ""
+        return _("⚠ Not enough space on this folder's drive: the import needs about {need} (and some room to spare), "
+                 "{free} is free. Free some space, then try again.").format(
+            need=size_text(self.need), free=size_text(self.free or 0))
+
+
+def plan(old: Path, new: Path = ROOT) -> Plan:
+    """List what run(old) would copy and how much room it needs. Reads only."""
+    old, new = Path(old), Path(new)
+    folders: list[Path] = []
+    files = _sources(old, new, folders)
+    total = need = 0
+    for src, dst in files:
+        try:
+            n = src.stat().st_size
+        except OSError:
+            continue
+        total += n
+        try:
+            d = dst.stat().st_size
+        except OSError:
+            need += n                         # a new file here
+            continue
+        if d != n:                            # (a same-size file is probably the same: nothing written)
+            need += n + d                     # the copy + this folder's copy kept as .before-import
+    try:
+        free = shutil.disk_usage(new).free
+    except OSError:
+        free = None
+    return Plan(old, new, files, folders, total, need, free)
+
+
+def run(old: Path, new: Path = ROOT, progress: Callable[[str], None] | None = None,
+        stop: Callable[[], bool] | None = None, plan_: Plan | None = None) -> Report:
+    """Copy and merge everything of yours from old into new (see the module text). old is only read.
+    stop() is asked between two files: True ends the import there (the files copied stay; report.cancelled).
+    A full drive ends it too (report.full). plan_ = plan(old, new) already made (else made here)."""
     old, new = Path(old), Path(new)
     rep = Report()
     say = progress or (lambda m: None)
-    files = _sources(old, new)
-    for i, (src, dst) in enumerate(files):
-        if i % 25 == 0:
-            say(_("Copying your files… {done}/{total}").format(done=i, total=len(files)))
-        _copy(src, dst, dst.relative_to(new).as_posix(), rep, old, new)
-    say(_("Merging the files you edited in the app…"))
-    for rel in editable_files(new):
-        _merge_file(old, new, rel, rep)
+    stop = stop or (lambda: False)
+    pl = plan_ if plan_ is not None else plan(old, new)
+    files = pl.files
+    upto = 0                                  # files[:upto] are done (copied or already the same here)
+    try:
+        for d in pl.folders:
+            d.mkdir(parents=True, exist_ok=True)
+        done, t0, last = 0, time.monotonic(), 0.0
+        for i, (src, dst) in enumerate(files):
+            if stop():
+                rep.cancelled = True
+                break
+            now = time.monotonic()
+            if i == 0 or now - last > 0.25:
+                last = now
+                left = ""
+                if done and pl.total and now - t0 > 3:
+                    left = time_left_text((now - t0) / done * (pl.total - done))
+                say(_("Copying your files… {done} of {total}, {n} / {count} files").format(
+                    done=size_text(done), total=size_text(pl.total), n=i, count=len(files))
+                    + (" · " + left if left else ""))
+            _copy(src, dst, dst.relative_to(new).as_posix(), rep, old, new)
+            upto = i + 1
+            try:
+                done += src.stat().st_size
+            except OSError:
+                pass
+        if not rep.cancelled and stop():
+            rep.cancelled = True
+        if not rep.cancelled:
+            say(_("Merging the files you edited in the app…"))
+            for rel in editable_files(new):
+                _merge_file(old, new, rel, rep)
+    except DiskFull as e:
+        rep.full = e.filename or ""
+    # stopped or not, the settings / projects already here must not keep pointing at the old folder
     say(_("Pointing your settings at this folder…"))
-    for src, dst in files:
+    _repoint_files(files[:upto], old, new, rep)
+    return rep
+
+
+def _repoint_files(pairs, old: Path, new: Path, rep: Report):
+    """Rewrites the old-folder paths in the copied settings / projects (USER_FILES JSON, REPOINT_SUFFIXES)."""
+    for _src, dst in pairs:
         if dst.suffix.lower() not in REPOINT_SUFFIXES or (dst.suffix.lower() == ".json"
                                                           and not any(dst.relative_to(new).match(p) for p in USER_FILES)):
             continue
@@ -489,5 +671,4 @@ def run(old: Path, new: Path = ROOT, progress: Callable[[str], None] | None = No
                 _write_json(dst, moved, text)
                 rep.repointed.append(dst.relative_to(new).as_posix())
             except OSError as e:
-                rep.errors.append(f"{dst.name} ({e.strerror or e})")
-    return rep
+                rep.not_repointed.append(f"{dst.relative_to(new).as_posix()} ({e.strerror or e})")

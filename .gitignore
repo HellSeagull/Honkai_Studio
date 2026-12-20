@@ -30,6 +30,10 @@ study/cache/
 rules.json.bak
 Template_Generator/games/*/.thumbs/
 Template_Generator/games/*/library.json.tmp
+# entries removed in the app (Library Recycle, Looks Delete), kept to copy back by hand: yours, local
+*.deleted.json
+*.deleted.json.tmp
+*.deleted.bad*.json
 
 # Templates made without GIMP (template.json + their pictures): yours hold game art; only the example and the
 # starter pack (drawn with shapes and fonts only, no art) ship

@@ -75,6 +75,7 @@ class Identity:
     chars: list[str] = field(default_factory=list)   # names read on a team screen
     card: str = ""                 # the card .txt used
     notes: list[str] = field(default_factory=list)
+    aspect: str = ""               # "21:9"…: the take isn't 16:9 (frames are read stretched to 16:9: little is found)
 
     def summary(self) -> str:
         if self.kind == "team":
@@ -131,6 +132,42 @@ def picture_box(video: str) -> tuple | None:
             box = (x0 / W, y0 / H, x1 / W, y1 / H)
     _boxes[video] = box
     return box
+
+
+_sizes: dict[str, tuple[int, int] | None] = {}
+RATIOS = {"16:9": 16 / 9, "21:9": 64 / 27, "32:9": 32 / 9, "16:10": 16 / 10, "4:3": 4 / 3, "3:2": 3 / 2,
+          "5:4": 5 / 4, "1:1": 1.0, "9:16": 9 / 16}
+
+
+def frame_size(video: str) -> tuple[int, int] | None:
+    """The video's frame size (width, height) as ffmpeg reports it, else None."""
+    if video in _sizes:
+        return _sizes[video]
+    size = None
+    try:
+        r = subprocess.run([FFMPEG, "-hide_banner", "-i", video], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", creationflags=NO_WINDOW)
+        m = re.search(r"Stream #.*Video:.*?\b(\d{2,5})x(\d{2,5})\b", r.stderr)
+        if m:
+            size = (int(m[1]), int(m[2]))
+    except OSError:
+        pass
+    _sizes[video] = size
+    return size
+
+
+def aspect_problem(video: str) -> str:
+    """"" for a 16:9 take (or a windowed 16:9 game in a black border, see picture_box()), else its shape: "21:9",
+    "4:3"… (or "2560×1000" when it has no usual name). Only 16:9 takes are read well: the HUD boxes are fractions of
+    a 16:9 picture, and other shapes are stretched to it."""
+    size = frame_size(video)
+    if not size or not size[1]:
+        return ""
+    r = size[0] / size[1]
+    if abs(r - 16 / 9) < 0.04 or picture_box(video):
+        return ""
+    name, best = min(RATIOS.items(), key=lambda kv: abs(kv[1] - r))
+    return name if abs(best - r) < 0.04 and name != "16:9" else f"{size[0]}×{size[1]}"
 
 
 def grab(video: str, t: float) -> Image.Image | None:
@@ -567,6 +604,9 @@ def identify(video: str | Path, card: Card | str | Path | None = None, card_fold
     key = _cache_key(video)
     if use_cache and card is None and (hit := _cache_get(key)):
         ident = Identity(**hit)
+        if "aspect" not in hit:                 # read before the shape was noted: noted now (cheap, no OCR)
+            ident.aspect = aspect_problem(video)
+            _cache_note(key, "aspect", ident.aspect)   # and kept: ffmpeg isn't asked again on the next load
         return _link_card(ident, None, card_folder, descriptions_json)
     o = ocr()
     dur = probe(video).duration or 0.0
@@ -718,6 +758,7 @@ def identify(video: str | Path, card: Card | str | Path | None = None, card_fold
         ident.preset = next((p for p, n in CARD_DIGITS.items() if len(str(ident.score)) == n), "")
     if ident.kind == "team":
         ident.preset = "MEMORIAL"     # only Memorial Arena has team clips
+    ident.aspect = aspect_problem(video)   # said, not fixed: the reading above is the same for every shape
     _cache_put(key, ident)
     return _link_card(ident, card, card_folder, descriptions_json)
 
@@ -813,6 +854,18 @@ def _cache_get(key: str) -> dict | None:
         d = {k: v for k, v in d.items() if k in Identity.__dataclass_fields__}
         d.update(boss="", team=None, card="")   # re-linked to the current card each time
     return d
+
+
+def _cache_note(key: str, name: str, value):
+    """Adds one field to a cached reading, every other field left as it is (no-op if the entry is gone)."""
+    try:
+        d = _cache_load()
+        if not isinstance(d.get(key), dict):
+            return
+        d[key][name] = value
+        CACHE.write_text(json.dumps(d, indent=1, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _cache_put(key: str, ident: Identity):

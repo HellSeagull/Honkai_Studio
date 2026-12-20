@@ -51,6 +51,7 @@ def _open(path) -> Image.Image | None:
 
 
 class Settings(PresetsPage, SetupPage, UpdatePage, CanvasPage, tk.Frame):
+    BUSY_KEYS = ("update:cancel",)        # buttons that still work while something runs (Cancel the import)
     notices = Recordings.notices
     round_button = Recordings.round_button
     big_button = Recordings.big_button
@@ -214,9 +215,13 @@ class Settings(PresetsPage, SetupPage, UpdatePage, CanvasPage, tk.Frame):
 
     def on_click(self, e):
         self.cv.focus_set()                    # a text field being typed in is saved (setuppage.entry)
-        fn, _ = self.hit(e)
-        if fn and not self.busy:
+        fn, key = self.hit(e)
+        if fn and self.kb_allowed(key):
             fn()
+
+    def kb_allowed(self, key) -> bool:
+        """While something runs only BUSY_KEYS work, for the mouse (on_click) and the keyboard (CanvasPage)."""
+        return not self.busy or key in self.BUSY_KEYS
 
     def on_motion(self, e):
         fn, key = self.hit(e)
@@ -254,7 +259,7 @@ class Settings(PresetsPage, SetupPage, UpdatePage, CanvasPage, tk.Frame):
         self.present(p, self._base[1] if self._base else None)
 
     def pill_button(self, p, box, label, fn, key, icon=None, size=10):
-        hot = self.hover_key == key and not self.busy
+        hot = self.hover_key == key and (not self.busy or key in self.BUSY_KEYS)
         p.pill(box, (255, 255, 255, 62 if hot else 30), False)
         cx = (box[0] + box[2]) / 2
         if icon:
@@ -278,10 +283,11 @@ class Settings(PresetsPage, SetupPage, UpdatePage, CanvasPage, tk.Frame):
 
     def layout(self, p: Paint, w: float, h: float):
         draw_switch(self, p, "settings")
+        step = max(56, min(80, (h - 132 - 56) / max(1, len(PAGES) - 1)))   # the last page's name above the bottom
         for i, (key, icon, name) in enumerate(PAGES):
-            cy = 132 + i * 80
+            cy = 132 + i * step
             active = key == self.page
-            self.hits.append(((0, cy - 34, SIDE_W, cy + 46), lambda k=key: self.show_page(k), f"page:{key}"))
+            self.hits.append(((0, cy - 34, SIDE_W, cy + step - 34), lambda k=key: self.show_page(k), f"page:{key}"))
             if not active and self.hover_key == f"page:{key}":
                 p.circle(SIDE_W / 2, cy, 50, (255, 255, 255, 28))
             if active:
@@ -332,12 +338,15 @@ class Settings(PresetsPage, SetupPage, UpdatePage, CanvasPage, tk.Frame):
         rx0, rx1 = bx0 + pw + 36, px1 - 28
         y = by0
         bw = rx1 - rx0
-        self.pill_button(p, (rx0, y, rx1, y + 40), _("Choose picture…"), self.choose, "choose", "folder")
-        y += 50
-        self.pill_button(p, (rx0, y, rx1, y + 40), _("Paste from clipboard  (Ctrl+V)"), self.paste, "paste", "")
-        y += 50
-        self.pill_button(p, (rx0, y, rx1, y + 40), _("No picture (violet sky)"), self.default, "default", "")
-        y += 56
+        # a short window (150 % on a 1080p screen): the gaps shrink so the last line stays in the panel
+        f = max(0.75, min(1.0, (py1 - 4 - 34 - by0) / 286))
+        bh = min(40, 50 * f - 8)
+        self.pill_button(p, (rx0, y, rx1, y + bh), _("Choose picture…"), self.choose, "choose", "folder")
+        y += 50 * f
+        self.pill_button(p, (rx0, y, rx1, y + bh), _("Paste from clipboard  (Ctrl+V)"), self.paste, "paste", "")
+        y += 50 * f
+        self.pill_button(p, (rx0, y, rx1, y + bh), _("No picture (violet sky)"), self.default, "default", "")
+        y += 56 * f
         sw, sh = self.screen()
         if ap.REALESRGAN.exists():
             how = _("A picture smaller than your screen ({w}×{h}) is upscaled with the AI upscaler (Real-ESRGAN, "
@@ -346,21 +355,21 @@ class Settings(PresetsPage, SetupPage, UpdatePage, CanvasPage, tk.Frame):
             how = _("A picture smaller than your screen ({w}×{h}) is enlarged (AI upscaler not found), then fitted "
                     "to cover it. Every picture used is kept below.")
         p.text(rx0, y, how.format(w=sw, h=sh), 9, fill=DIM, width=bw, lines=3)
-        y += 62
+        y += max(62 * f, min(3, len(p.wrap(how.format(w=sw, h=sh), 9, "", bw))) * p.line_h(9) + 4)
         p.text(rx0, y, self.fit(_("Brightness of the picture"), 10, "semi", bw), 10, "semi")
-        y += 28
+        y += 28 * f
         cur_s = ap.strength()
         n = len(ap.STRENGTHS)
         gw = (bw - 6 * (n - 1)) / n
         for i, v in enumerate(ap.STRENGTHS):
-            b = (rx0 + i * (gw + 6), y, rx0 + i * (gw + 6) + gw, y + 32)
+            b = (rx0 + i * (gw + 6), y, rx0 + i * (gw + 6) + gw, y + min(32, 40 * f - 6))
             on = abs(v - cur_s) < 0.005
             hot = self.hover_key == f"st:{v}"
             p.pill(b, (255, 255, 255, 235) if on else (255, 255, 255, 60 if hot else 26), False)
             p.text((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, f"{round(v * 100)} %", 10, "semi",
                    fill="#1c1838" if on else WHITE, anchor="center")
             self.hits.append((b, lambda v=v: self.set_strength(v), f"st:{v}"))
-        y += 40
+        y += 40 * f
         p.text(rx0, y, _("Lower = darker, easier to read. 72 % was the old look."), 9, fill=DIM, width=bw, lines=2)
 
         # history
@@ -485,21 +494,26 @@ class Settings(PresetsPage, SetupPage, UpdatePage, CanvasPage, tk.Frame):
         y = Y + 34
         # rows share the panel's height: 2-line descriptions when there is room, 1 line, else none (a row is never
         # lower than its 38-high folder box)
-        rh = max(40, min(84, (py1 - 16 - y) / len(FOLDERS)))
+        # lower, down to 23-high rows with smaller boxes in a short window (150 % on a 1080p screen)
+        if (py1 - 16 - y) / len(FOLDERS) < 40:
+            y -= 6
+        rh = max(23, min(84, (py1 - 16 - y) / len(FOLDERS)))
         what_lines = 2 if rh >= 58 else 1 if rh >= 44 else 0
+        bh = min(38, rh - 2)
         for i, f in enumerate(FOLDERS):
             if i:
-                p.rect((X, y - 8, X1, y - 7), (255, 255, 255, 22))
-            self.folder_row(p, f, X, X1, y, LW, what_lines)
+                p.rect((X, y - (8 if rh >= 40 else 1.5), X1, y - (7 if rh >= 40 else 0.5)), (255, 255, 255, 22))
+            self.folder_row(p, f, X, X1, y, LW, what_lines, bh)
             y += rh
         self.notices(p, w, h, self.message or _("Every folder Honkai Studio saves into. Change… picks another one; "
                                                 "files already saved stay where they are."))
 
-    def folder_row(self, p: Paint, f, X: float, X1: float, y: float, LW: float, what_lines: int):
+    def folder_row(self, p: Paint, f, X: float, X1: float, y: float, LW: float, what_lines: int, bh: float = 38):
         """One folder: its name (and what it is, in what_lines lines), the folder, Change… / Open / Default.
-        38 high (plus the description lines under the name when what_lines)."""
+        bh high (38; less in a short window), plus the description lines under the name when what_lines."""
         BW = (110, 84, 96)                             # Change…, Open, Default
         gap = 8
+        ts, fs = (11, 10) if bh >= 30 else (9, 9)
         bx = X1 - sum(BW) - gap * 2
         got = f.get(self.shell)
         folder = str(Path(got)) if got else ""
@@ -508,28 +522,28 @@ class Settings(PresetsPage, SetupPage, UpdatePage, CanvasPage, tk.Frame):
             p.text(X, y + 4, self.fit(f.title, 11, "semi", LW - 16), 11, "semi")
             p.text(X, y + 26, f.what, 8, fill=DIM, width=LW - 16, lines=what_lines)
         else:
-            p.text(X, y + 19, self.fit(f.title, 11, "semi", LW - 16), 11, "semi", anchor="w")
-        box = (X + LW, y, bx - 14, y + 38)
+            p.text(X, y + bh / 2, self.fit(f.title, ts, "semi", LW - 16), ts, "semi", anchor="w")
+        box = (X + LW, y, bx - 14, y + bh)
         p.glass(box, 10, tint=(10, 8, 30, 110))
         tag = self.fit(_("default"), 8, "", 90) if default else ""
         tag_w = p.tw(tag, 8) + 24 if default else 0
-        p.icon(box[0] + 18, y + 19, "folder", 11, GOLD_HEX)
+        p.icon(box[0] + 18, y + bh / 2, "folder", 11 if bh >= 30 else 9, GOLD_HEX)
         if folder:
-            p.text(box[0] + 36, y + 19, self.short(folder, 10, "semi", box[2] - box[0] - 50 - tag_w), 10,
+            p.text(box[0] + 36, y + bh / 2, self.short(folder, fs, "semi", box[2] - box[0] - 50 - tag_w), fs,
                    "semi", anchor="w")
         else:
-            p.text(box[0] + 36, y + 19, self.fit(_("Not found: Change… to pick it"), 10, "", box[2] - box[0] - 50),
-                   10, fill=FAINT, anchor="w")
+            p.text(box[0] + 36, y + bh / 2, self.fit(_("Not found: Change… to pick it"), fs, "", box[2] - box[0] - 50),
+                   fs, fill=FAINT, anchor="w")
         if default:
-            p.text(box[2] - 12, y + 19, tag, 8, fill=FAINT, anchor="e")
+            p.text(box[2] - 12, y + bh / 2, tag, 8, fill=FAINT, anchor="e")
         b = bx
-        self.pill_button(p, (b, y + 2, b + BW[0], y + 36), _("Change…"), lambda f=f: self.pick_folder(f),
+        self.pill_button(p, (b, y + 2, b + BW[0], y + bh - 2), _("Change…"), lambda f=f: self.pick_folder(f),
                          f"{f.key}:pick", size=9)
         b += BW[0] + gap
         if folder:
-            self.pill_button(p, (b, y + 2, b + BW[1], y + 36), _("Open"),
+            self.pill_button(p, (b, y + 2, b + BW[1], y + bh - 2), _("Open"),
                              lambda d=folder, c=not f.reads: self.open_folder(d, c), f"{f.key}:open", size=9)
         b += BW[1] + gap
         if folder and not default:
-            self.pill_button(p, (b, y + 2, b + BW[2], y + 36), _("Default"), lambda f=f: self.set_folder(f, ""),
+            self.pill_button(p, (b, y + 2, b + BW[2], y + bh - 2), _("Default"), lambda f=f: self.set_folder(f, ""),
                              f"{f.key}:default", size=9)

@@ -74,7 +74,9 @@ studio/                # i18n.py (_ / N_ / ngettext, language choice: user_setti
                         #  language if lang/ has it; Settings › Language; shell.relanguage() repaints every mode live),
                         # shell.py (window + modes: VIEWS table; a warm-up thread imports them, idle modes are built + painted
                         #  ahead hidden, class attr `preload = False` opts out (Recordings, Music Video, Library: they scan
-                        #  folders); a mode change waits for the new mode's picture, then CanvasPage.slide_in), switcher.py, settings.py, appearance.py (backdrop), folders.py,
+                        #  folders); a mode change waits for the new mode's picture, then CanvasPage.slide_in; minimum size
+                        #  capped to the work area (min_size); saves_off after an import starts; reminders_here() at start =
+                        #  watcher.take_over()), switcher.py, settings.py, appearance.py (backdrop), folders.py,
                         # canvaspage.py (shared page base), sheet.py (JSON settings sheet), watch.py (file watcher), librarypage.py,
                         # (librarypage.py "From game" view: animestudio/staging.py reads work/library read-only, Update runs gamelib
                         #  in a studio/jobs.py Job; pictures enter library.json only by lib.add_picture copies)
@@ -84,6 +86,8 @@ studio/                # i18n.py (_ / N_ / ngettext, language choice: user_setti
                         # presetspage.py (Settings › Presets: preset titles/tags/description lines + server tag, saved in
                         #  user_settings.json preset_texts / server, laid over rules.json by videomaker/rules.py PresetBook)
                         # weekpage.py (This week mode: rounds/resets from calendar.json, posted-this-round from history.json)
+                        # watcher.py (round reminders started with Windows; take_over(): Run entry re-pointed to this folder,
+                        #  other folder's watcher asked to quit (QUIT_EVENT), INFO file in %TEMP%)
                         # lookspage.py (Looks mode: filters.json filters + looks, live preview on a Library picture)
                         # editorpage.py (Template Editor mode: draws Template_Generator/templates/<Name>/template.json)
                         # setuppage.py (Settings › Setup first-run steps + Settings › Recorder; mixin of settings.py),
@@ -91,7 +95,9 @@ studio/                # i18n.py (_ / N_ / ngettext, language choice: user_setti
                         # version.py (VERSION, the one source: Settings › Update + tools/make_release.py; RELEASES_URL),
                         # updatepage.py (Settings › Update: version, releases link, Import from a previous version) +
                         #  migrate.py (the import: copies USER_FILES / USER_FOLDERS, merges EDITABLE app files 3-way with
-                        #  the release's .release/base/ copies, repoints old-folder paths; never writes the old folder)
+                        #  the release's .release/base/ copies, repoints old-folder paths; never writes the old folder;
+                        #  plan() measures first (size, free space; nothing written), run(stop=) cancels between files,
+                        #  a full drive stops it (Report.cancelled / .full); *.deleted.json are user files merged by list)
                         # recorderkeys.py (Recorder\config.json hotkeys / game_process, reads Recorder config.py + detect.py)
 videomaker/             # launcher.py (Recordings: the wizard's shell — loading, navigation, paint dispatch; still re-exports
                         # the look and the model), pages/ (one mixin per step: recordings, card, clips, music, render,
@@ -121,8 +127,10 @@ musicvideo/             # Music Video mode: audio.py (librosa beats/energy/spect
                         # lyrics.py (LRCLIB, .lrc, pasted lines lined up), plan.py (beat cuts ↔ scenes), overlay.py
                         # (visualizer, logo, lyrics), asslyrics.py (animated lyric styles: an ASS file burnt in by ffmpeg/libass), render.py (ffmpeg in/out, frames drawn in Python), page.py; styles.json
 BG_Remover/bgremover/   # cut-out mode (rembg / onnxruntime-directml, upscale)
-Card_Maker/cardmaker/   # HSR card mode (HoYoLAB data, Pillow renderer)
-Recorder/               # separate tray recorder (own .venv), writes <clip>.json next to each saved clip;
+Card_Maker/cardmaker/   # HSR card mode (HoYoLAB data, Pillow renderer; download.py fetches data/StarRailRes from
+                        #  GitHub on first use, gitignored, never shipped)
+Recorder/               # separate tray recorder (own .venv), writes <clip>.json next to each saved clip, and
+                        # %TEMP%\Honkai Recorder.json (pid, folder) for the "already running" message;
                         # detect.py (screen size, GPU vendor -> output size / encoder "auto"; stdlib only)
 animestudio/            # AnimeStudio CLI fork: version.py (pin), install.py, cli.py (wrapper), filters/, tools/ (names + library scripts),
                         # gamelib.py + games.json (game folders detection, update_from_game pipeline), work/ (staging, gitignored)

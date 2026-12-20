@@ -34,4 +34,5 @@ in `calendar.json` overrides the minutes for it. A round playable on several day
 background watcher (`pythonw main.py --reminders`, no window, nearly no CPU) to your Windows sign-in (the user's Run key, so no
 admin rights; Task Manager → Startup apps lists it as *Honkai Studio reminders*) and starts it right away. It shows the same
 **New round** panel, centred on the screen, and stays quiet while the Honkai Studio window is open. Turn the switch off to remove it
-(an already running watcher stops at the next sign-in, or end `pythonw.exe` in Task Manager).
+(an already running watcher stops at the next sign-in, or end `pythonw.exe` in Task Manager). Saving the calendar with Start with Windows on
+also moves the startup entry to this folder if it pointed at another one (an older copy of Honkai Studio).

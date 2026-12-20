@@ -285,26 +285,34 @@ class SetupPage:
                      box=(120, h - 122, max(420, bx - 18 - 74 - 18), h - 24))
 
     def setup_games(self, p, X, X1, y, bottom):
-        p.text(X, y, self.fit(_("Welcome to Honkai Studio"), 18, "semi", X1 - X), 18, "semi")
-        y += p.line_h(18, "semi") + 6
         intro = _("Five short steps and you are ready: the games you play, where the Recorder saves your clips and "
                   "its hotkeys, your channel's links, and the folders. All of it is pre-filled; nothing has to be "
                   "typed into a settings file.")
-        lines = p.wrap(intro, 10, "", X1 - X, 3)
-        p.text(X, y, "\n".join(lines), 10, fill=DIM)
-        y += len(lines) * p.line_h(10) + 14
+        # a short window (150 % on a 1080p screen): smaller fonts, and the gaps, the pill and the cards shrink by f
+        gaps = 6 + 14 + 54 + 30 + 96 + 14
+        ts, isz, f = 18, 10, 1.0
+        if p.line_h(18) + p.text_h(intro, 10, "", X1 - X, 3) + p.line_h(8) + gaps > bottom - y:
+            ts, isz = 16, 9
+            f = max(0.75, min(1.0, (bottom - y - p.line_h(16) - p.text_h(intro, 9, "", X1 - X, 3) - p.line_h(8))
+                              / gaps))
+        p.text(X, y, self.fit(_("Welcome to Honkai Studio"), ts, "semi", X1 - X), ts, "semi")
+        y += p.line_h(ts, "semi") + 6 * f
+        lines = p.wrap(intro, isz, "", X1 - X, 3)
+        p.text(X, y, "\n".join(lines), isz, fill=DIM)
+        y += len(lines) * p.line_h(isz) + 14 * f
         # a new version unzipped next to the old one: its things come over with Settings › Update › Import
         label = _("Updating? Import from a previous version…")
         bw = min(X1 - X, max(260, p.tw(label, 9, "semi") + 50))
-        self.pill_button(p, (X, y, X + bw, y + 32), label, lambda: self.show_page("update"), "setup:import", size=9)
+        ph = 32 * f
+        self.pill_button(p, (X, y, X + bw, y + ph), label, lambda: self.show_page("update"), "setup:import", size=9)
         if X1 - X - bw > 120:
-            p.text(X + bw + 14, y + 16, _("Your settings, cards and pictures from the old folder, nothing to retype."),
-                   8, fill=FAINT, width=X1 - X - bw - 14, lines=2, anchor="w")
-        y += 32 + 22
+            p.text(X + bw + 14, y + ph / 2, _("Your settings, cards and pictures from the old folder, nothing to "
+                                              "retype."), 8, fill=FAINT, width=X1 - X - bw - 14, lines=2, anchor="w")
+        y += (32 + 22) * f
         self.label(p, X, y, _("WHICH GAMES DO YOU PLAY?"), X1 - X)
-        y = self.game_cards(p, X, X1, y + 30)
-        p.text(X, y + 14, _("Click a game to leave it out (or back in)."), 8, fill=FAINT, width=X1 - X, lines=1)
-        y += 14 + p.line_h(8) + 22
+        y = self.game_cards(p, X, X1, y + 30 * f, 96 * f)
+        p.text(X, y + 14 * f, _("Click a game to leave it out (or back in)."), 8, fill=FAINT, width=X1 - X, lines=1)
+        y += 14 * f + p.line_h(8) + 22
         if y + 30 + 70 < bottom:                 # the interface language (Settings › Language has it too)
             self.label(p, X, y, _("LANGUAGE OF THE APP"), X1 - X)
             self.language_cards(p, X, X1, y + 30, 70)
@@ -325,6 +333,9 @@ class SetupPage:
                10, fill=DIM, width=X1 - X, lines=2)
         y += 2 * p.line_h(10) + 16
         LW = min(300, (X1 - X) * 0.3)
+        # rows 84 apart, closer in a short window (the last one needs 56: its example under the field)
+        n = len(firstrun.LINKS)
+        rp = max(60, min(84, (bottom - y - 56) / max(1, n - 1)))
         for key, name, what, hint in firstrun.LINKS:
             p.text(X, y + 2, self.fit(_(name), 11, "semi", LW - 16), 11, "semi")
             p.text(X, y + 26, _(what), 8, fill=DIM, width=LW - 16, lines=2)
@@ -332,7 +343,7 @@ class SetupPage:
             self.entry(f"link:{key}", box, firstrun.link(key), lambda t, k=key: firstrun.set_link(k, t))
             p.text(X + LW + 4, y + 42, self.fit(_("e.g. {example}").format(example=hint), 8, "", X1 - X - LW - 8), 8,
                    fill=FAINT)
-            y += 84
+            y += rp
         if y + 70 < bottom:                      # the server tag of titles (Settings › Presets has it too)
             p.text(X, y + 2, self.fit(_("Server tag"), 11, "semi", LW - 16), 11, "semi")
             p.text(X, y + 26, _("Starts titles whose template has {server_tag}, e.g. [EU]. Settings › Presets edits "
@@ -351,13 +362,17 @@ class SetupPage:
         rows += [f for f in FOLDERS if f.key == "gimp"]
         self.label(p, X, y, _("FOLDERS (THE REST ARE IN SETTINGS › FOLDERS)"), X1 - X)
         y += 30
-        rh = max(40, min(70, (bottom - y) / max(1, len(rows))))
+        # lower rows with smaller boxes in a short window (150 % on a 1080p screen), as in Settings › Folders
+        if (bottom - y) / max(1, len(rows)) < 40:
+            y -= 4
+        rh = max(23, min(70, (bottom - y) / max(1, len(rows))))
         what = 1 if rh >= 52 else 0
+        bh = min(38, rh - 2)
         LW = min(330, (X1 - X) * 0.32)
         for i, f in enumerate(rows):
             if i:
-                p.rect((X, y - 8, X1, y - 7), (255, 255, 255, 22))
-            self.folder_row(p, f, X, X1, y, LW, what)
+                p.rect((X, y - (8 if rh >= 40 else 1.5), X1, y - (7 if rh >= 40 else 0.5)), (255, 255, 255, 22))
+            self.folder_row(p, f, X, X1, y, LW, what, bh)
             y += rh
 
     def setup_ready(self, p, X, X1, y, bottom):

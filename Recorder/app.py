@@ -267,11 +267,59 @@ class App:
         self.icon.run(setup=self._setup)
 
 
+# The running Recorder's process id and folder, for a second one started from another folder (after an update) to
+# say which copy runs. In the temp folder: every copy of the Recorder looks in the same place.
+RUNNING_INFO = Path(os.environ.get("TEMP") or os.environ.get("TMP") or APP_DIR) / "Honkai Recorder.json"
+
+
+def _alive(pid) -> bool:
+    try:
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, int(pid))   # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return bool(ok) and code.value == 259        # STILL_ACTIVE
+    except Exception:
+        return False
+
+
+def running_folder() -> str | None:
+    """The folder of the Recorder running now, when it wrote RUNNING_INFO (Recorders of 1.2.0 and older don't)."""
+    try:
+        info = json.loads(RUNNING_INFO.read_text(encoding="utf-8"))
+        if _alive(info["pid"]):
+            return str(info["folder"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def already_running_text() -> str:
+    folder = running_folder()
+    if folder is None:
+        return _("{app} is already running (see the tray), maybe the copy from your previous Honkai Studio folder: "
+                 "right-click its tray icon › Quit, then start this one again.").format(app=APP_NAME)
+    if os.path.normcase(os.path.normpath(folder)) == os.path.normcase(os.path.normpath(str(APP_DIR))):
+        return _("{app} is already running (see the tray).").format(app=APP_NAME)
+    return _("{app} is already running from another folder: {folder}. Right-click its tray icon › Quit, then start "
+             "this one again.").format(app=APP_NAME, folder=folder)
+
+
+def write_running_info():
+    try:
+        RUNNING_INFO.write_text(json.dumps({"pid": os.getpid(), "folder": str(APP_DIR)}), encoding="utf-8")
+    except OSError:
+        log.warning("could not write %s", RUNNING_INFO)
+
+
 if __name__ == "__main__":
     # single instance
     ctypes.windll.kernel32.CreateMutexW(None, False, "ReplayRecorder_single_instance")
     if ctypes.windll.kernel32.GetLastError() == 183:
-        ctypes.windll.user32.MessageBoxW(None, _("{app} is already running (see the tray).").format(app=APP_NAME),
-                                         APP_NAME, 0x40)
+        ctypes.windll.user32.MessageBoxW(None, already_running_text(), APP_NAME, 0x40)
         sys.exit(0)
+    write_running_info()
     App().run()

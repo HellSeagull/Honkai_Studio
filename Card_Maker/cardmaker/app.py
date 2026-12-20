@@ -25,9 +25,11 @@ from bgremover.look import (DIM, FAINT, GOLD, GOLD_HEX, SIDE_W, SIDEBAR, UI, UI_
                             YELLOW_HI, YELLOW_INK, Paint, backdrop, fit_picture, glass, rr_mask, ribbon_band, wallpaper, wall_key)
 from studio.canvaspage import CanvasPage, ScrollDrag
 from studio.i18n import _, N_, ngettext
+from studio.jobs import Job
 from studio.switcher import draw_switch
 
 from . import data as D
+from . import download as DL
 from . import hoyolab as H
 from . import render as R
 
@@ -59,13 +61,12 @@ class CardMaker(CanvasPage, tk.Frame):
         self.shell = master
         self.k = max(1.0, self.winfo_fpixels("1i") / 96)
         self.cfg = self.read_cfg()
-        self.db = D.DB(self.cfg.get("lang", "en"))
-        last = self.cfg.get("last") or {}
-        self.build: dict | None = last.get("build") if (last.get("build") or {}).get("charId") in self.db.characters else None
-        self.meta = last.get("meta") or {"nickname": "", "uid": ""}
+        self.db: D.DB | None = None                  # None until the game data is there (see start_data / setup page)
+        self.build: dict | None = None
+        self.meta = {"nickname": "", "uid": ""}
         self.opts = {"showPlayer": True, "zoom": 1, "offX": 0, "offY": 0, "subtitle": "", "rollCounts": True,
                      "style": "showcase", "exportWidth": "2560"}
-        self.opts.update({k: v for k, v in (last.get("options") or {}).items() if k in self.opts})
+        self.dl: dict | None = None                  # the game data download page: {"state": "ask" | "run" | "err", …}
         self.showcase: list = []                     # characters of the loaded HoYoLAB / Enka profile
         self.show_kind = ""                          # "hoyolab" | "enka"
         self.show_index = 0
@@ -76,8 +77,9 @@ class CardMaker(CanvasPage, tk.Frame):
         self.busy = ""                               # "Fetching…" / "Exporting…"
         self.hits: list = []
         self.hover_key = None
-        self.keys = [("<Escape>", lambda e: self.escape()), ("<Control-s>", lambda e: self.save_build()),
-                     ("<Control-e>", lambda e: self.export()), ("<Control-o>", lambda e: self.open_picker("open")),
+        self.keys = [("<Escape>", lambda e: self.escape()), ("<Control-s>", lambda e: self.db and self.save_build()),
+                     ("<Control-e>", lambda e: self.db and self.export()),
+                     ("<Control-o>", lambda e: self.db and self.open_picker("open")),
                      ("<Left>", lambda e: self.step_roster(-1, e)), ("<Right>", lambda e: self.step_roster(1, e)),
                      ("<F5>", lambda e: self.redraw())]
         self.calls: queue.Queue = queue.Queue()
@@ -107,6 +109,18 @@ class CardMaker(CanvasPage, tk.Frame):
         self.cv.bind("<MouseWheel>", self.on_wheel)
         self.init_canvas_page()
         self.after(100, self.poll)
+        if DL.is_ready() or DL.is_git_checkout():
+            self.start_data()
+        else:                                         # first use: the game data isn't downloaded yet
+            self.page, self.dl = "setup", {"state": "ask"}
+
+    def start_data(self):
+        """Loads the game data and the last build (raises if a game file is missing or damaged)."""
+        self.db = D.DB(self.cfg.get("lang", "en"))
+        last = self.cfg.get("last") or {}
+        self.build = last.get("build") if (last.get("build") or {}).get("charId") in self.db.characters else None
+        self.meta = last.get("meta") or {"nickname": "", "uid": ""}
+        self.opts.update({k: v for k, v in (last.get("options") or {}).items() if k in self.opts})
         src = self.cfg.get("source")
         if src:                                       # the profile loaded last time (its roster)
             self.after(50, lambda: self.load_saved(src.get("kind"), src.get("name"), keep_build=True))
@@ -119,6 +133,8 @@ class CardMaker(CanvasPage, tk.Frame):
             return {}
 
     def save(self):
+        if self.db is None:                           # still on the download page: nothing of ours to save
+            return
         self.commit_entries()
         self.cfg["last"] = {"build": self.build, "meta": self.meta, "options": self.opts}
         self.cfg["lang"] = self.db.lang
@@ -717,6 +733,8 @@ class CardMaker(CanvasPage, tk.Frame):
 
     def panels(self, w, h) -> dict:
         top, bot = 160, h - 140
+        if self.page == "setup":
+            return {"setup": (120, top, w - 36, bot), "notes": self.notice_box(w, h)}
         if self.page == "done":
             return {"grid": (120, top, w - 36, bot), "notes": self.notice_box(w, h)}
         ex1 = w - 36
@@ -780,6 +798,8 @@ class CardMaker(CanvasPage, tk.Frame):
         p.composite(im, x0, y0)
 
     def layout(self, p: Paint, w: float, h: float):
+        if self.page == "setup":
+            return self.layout_setup(p, w, h)
         self.vis = (-1e9, 1e9)                       # the editor narrows it to its visible band
         # side bar
         draw_switch(self, p, "cards")
@@ -1467,12 +1487,133 @@ class CardMaker(CanvasPage, tk.Frame):
             self.hits.append(((tx, ty, tx + tw, ty + th), lambda f=f: os.startfile(f), f"res{idx}"))
 
     # ---- bottom
+    # ------------------------------------------------------------ first use: the game data download
+    def can_close(self) -> bool:
+        job = (self.dl or {}).get("job")
+        if job is None or not job.running:
+            return True
+        if not messagebox.askyesno(_("Card Maker"), _("The Star Rail game data is still downloading. Stop the download and close?"),
+                                   parent=self):
+            return False
+        job.cancel()
+        return True
+
+    def start_download(self):
+        if (self.dl or {}).get("state") == "run":
+            return
+        self.dl = {"state": "run", "done": 0, "total": 0}
+        self.busy = _("Listing the files on GitHub…")
+
+        def work(job):
+            return DL.download(progress=job.progress, stop=job.stop)
+
+        def progress(done, total):
+            self.dl.update(done=done, total=total)
+            self.busy = (_("Downloading… {done} / {total} MB").format(done=round(done / 2 ** 20), total=round(total / 2 ** 20))
+                         if total else _("Downloading… {done} MB").format(done=round(done / 2 ** 20)))
+            self.redraw_later()
+
+        def done(n):
+            self.busy = ""
+            try:
+                self.start_data()
+            except Exception as e:
+                self.dl = {"state": "err", "error": _("The game data was downloaded but could not be read: {error}").format(error=e)}
+                self.say(self.dl["error"], "err")
+                return
+            self.dl = None
+            self.page = "card"
+            self._base = None
+            self.say(ngettext("Game data downloaded ({n} file).", "Game data downloaded ({n} files).", n).format(n=n), "ok")
+
+        def failed(e):
+            self.busy = ""
+            kind = getattr(e, "kind", "bad")
+            detail = str(e)
+            text = {"offline": _("Could not reach GitHub. Check your internet connection, then click Try again."),
+                    "http": _("GitHub refused the download ({error}). Try again later.").format(error=detail),
+                    "space": _("Not enough free disk space for the game data ({error}).").format(error=detail),
+                    "disk": _("Could not write the game data: {error}").format(error=detail),
+                    "cancelled": _("Download cancelled. Nothing was changed."),
+                    }.get(kind) or _("The download could not be used: {error}").format(error=detail)
+            self.dl = {"state": "err", "error": text, "kind": kind}
+            self.say(text, "" if kind == "cancelled" else "err")
+
+        self.dl["job"] = Job(self, work, on_progress=progress, on_done=done, on_error=failed)
+        self.redraw_later()
+
+    def cancel_download(self):
+        job = (self.dl or {}).get("job")
+        if job is not None and job.running:
+            job.cancel()
+            self.busy = _("Stopping the download…")
+            self.redraw_later()
+
+    def layout_setup(self, p: Paint, w: float, h: float):
+        """The page shown instead of the card until data/StarRailRes is downloaded."""
+        draw_switch(self, p, "cards")
+        x0 = 128
+        title = self.fit(_("Card Maker"), 30, "semi", max(200, w - 128 - 60))
+        p.text(x0 + 2, 34, title, 30, "semi", fill="#2a1f66")
+        p.text(x0, 32, title, 30, "semi")
+        bx0, by0, bx1, by1 = self.panels(w, h)["setup"]
+        X, W = bx0 + 28, min(bx1 - bx0 - 56, 760)
+        y = by0 + 22
+        p.text(X, y, self.fit(_("Star Rail game data"), 14, "semi", W), 14, "semi")
+        p.rect((X + 1, y + 32, X + 19, y + 35), YELLOW + (255,))
+        y += 52
+        paras = [(_("Card Maker needs the Star Rail game data (about {size} MB), downloaded once from {source}.")
+                  .format(size=DL.APPROX_MB, source=DL.SOURCE_URL), 12, WHITE),
+                 (_("The files go to Card_Maker\\data\\StarRailRes and stay on this computer. After a game update, "
+                    "run update-data.bat in the Card_Maker folder to get the new characters."), 10, DIM)]
+        for text, size, color in paras:
+            f = self.font(size, "")
+            p.text(X, y, text, size, fill=color, width=W)
+            y += self.text_height(text, f, W) + 14
+        st = (self.dl or {}).get("state")
+        if st == "run":                                   # progress bar
+            done, total = self.dl.get("done", 0), self.dl.get("total", 0)
+            y += 6
+            self.rrect(p, (X, y, X + W, y + 10), 5, (255, 255, 255, 40))
+            if total:
+                self.rrect(p, (X, y, X + max(10, W * min(1.0, done / total)), y + 10), 5, YELLOW + (255,))
+            y += 22
+            p.text(X, y, self.fit(self.busy, 10, "", W), 10, fill=YELLOW_HEX)
+        elif st == "err":
+            f = self.font(10, "")
+            err = self.dl.get("error", "")
+            p.text(X, y, err, 10, fill=DIM if self.dl.get("kind") == "cancelled" else RED, width=W)
+            y += self.text_height(err, f, W)
+        self.draw_notices(p, self.panels(w, h)["notes"])
+        if st == "run":
+            self.big_button(p, w, h, _("Cancel download"), self.cancel_download, True, "make")
+        else:
+            self.big_button(p, w, h, _("Try again") if st == "err" else _("Download"), self.start_download, True, "make")
+
+    def text_height(self, text: str, f: tkfont.Font, width: float) -> float:
+        """Height (units) text takes wrapped at width units: lines counted word by word, as the canvas wraps."""
+        px = width * self.k
+        lines = 0
+        for para in text.split("\n"):
+            lines += 1
+            cur = ""
+            for word in para.split(" "):
+                trial = f"{cur} {word}" if cur else word
+                if cur and f.measure(trial) > px:
+                    lines += 1
+                    cur = word
+                else:
+                    cur = trial
+        return lines * f.metrics("linespace") / self.k
+
     def draw_notices(self, p, box):
         nx0, ny0, nx1, ny1 = box
         p.text(nx0 + 22, ny0 + 12, _("Notices"), 12, "semi")
         p.rect((nx0 + 23, ny0 + 40, nx0 + 41, ny0 + 43), YELLOW + (255,))
         kind = getattr(self, "msg_kind", "")
-        text = self.busy or self.message or _("Click “My HoYoLAB” for your characters, Open… for a saved one, or New build.")
+        idle = (_("Click Download to get the game data.") if self.page == "setup"
+                else _("Click “My HoYoLAB” for your characters, Open… for a saved one, or New build."))
+        text = self.busy or self.message or idle
         color = YELLOW_HEX if self.busy else RED if kind == "err" else DIM
         p.text(nx0 + 22, ny0 + 52, text, 10, fill=color, width=nx1 - nx0 - 44)
 

@@ -14,6 +14,9 @@ folders), so changing mode slides the new one in at once.
 - **Video Maker** (Simple): Recordings → Card → Clips → Music → Render → Done (below).
 - **BG Remover**: cuts a character out of its background, transparent PNG up to 4K ([`BG_Remover/README.md`](../BG_Remover/README.md)).
 - **Card Maker**: Star Rail character cards from HoYoLAB or by hand ([`Card_Maker/README.md`](../Card_Maker/README.md)).
+  The first time, its page downloads the Star Rail game data it needs (about 760 MB, once, from the public
+  Mar-7th/StarRailRes project on GitHub; no git needed). After a game update, `Card_Maker\update-data.bat` gets the new
+  characters.
 - **Template Generator**: the Card step's page with **every** template (cards and thumbnails), nothing pre-filled. Same settings,
   presets, `descriptions.json` and `output\` as the GIMP program in `Template_Generator\` (still there: `Template Generator.bat`).
 - **Music Video**: a song + a list of videos → a video cut on the beat, with a circle visualizer and lyrics. See [Music Video](#-music-video).
@@ -29,7 +32,7 @@ section below ends with a "Details" link.
 
 ## Getting started in 10 minutes
 
-You need the [requirements](requirements.md) (Windows, Python 3.12, ffmpeg for the Recorder). Nothing else is required: no GIMP, no game art,
+You need the [requirements](requirements.md) (Windows, Python 3.12 or 3.13, ffmpeg for the Recorder). Nothing else is required: no GIMP, no game art,
 no YouTube account.
 
 1. **Install.** Download the zip from the [Releases](https://github.com/HellSeagull/Honkai_Studio/releases) page (or clone
@@ -91,7 +94,10 @@ A new version is a new zip: it goes into a **new folder**, and your things come 
      (`Template_Generator\output`), Library pictures (`games\<GAME>\pictures`), your own templates (`templates\<Name>`,
      `.xcf`), backdrops (`icons\backgrounds`), the phase library (`study\library`), the preset folders' projects and intro /
      outro music, and the downloaded tools (AI upscaler, cut-out models, AnimeStudio CLI). Rendered videos in a preset's
-     `Output` folder stay in the old folder.
+     `Output` folder stay in the old folder. Not copied: the Library's pictures from the game (`animestudio\work`): the
+     first **Update from game** in the Library rebuilds them. The kept copies of deleted Library entries and looks
+     (`library.deleted.json`, `filters.deleted.json`) are carried over; if the new folder has some already, the two lists
+     are joined.
    - **Merged**: the app files you can edit in the app: `calendar.json` (This week), `rules.json` (cut and music rules),
      `Template_Generator\descriptions.json` (template texts, tags, the **Values**), `filters.json` (Looks), each game's
      `library.json` (Library entries) and `framing.json` (faces), and the starter templates' `template.json` (Template
@@ -103,11 +109,21 @@ A new version is a new zip: it goes into a **new folder**, and your things come 
    - Paths into the old folder in your settings and projects (the card folder, a project's rules file…) now point at the
      new folder. A file the new folder already had (you started it before importing) is kept as `<name>.before-import.json`
      (`-2`, `-3`… if you import again: a backup is never overwritten).
-   The report lists what was copied and merged. Click **Restart Honkai Studio**: every mode then reads your things.
-3. Run `Recorder\setup.bat` once in the new folder (its own Python environment, and its shortcuts, which point at the folder
-   it ran from). If **Start with Windows** is on for round reminders (This week › Edit calendar › Reminders), turn it off
-   and on again so Windows starts the new folder's copy. A Start-menu shortcut made with `tools\make_shortcut.ps1`: run it
-   again from the new folder.
+   - Picking the folder first measures the import: the number of files and their size, and the free space on the new
+     folder's drive. With too little room (what it needs plus a margin) it refuses and says how much is needed and free.
+     **Start the import** (bottom right) then copies; the page shows MB copied, the total and a rough time left.
+     **Cancel the import** stops it between two files (the files copied stay; import again to finish: files already
+     there are skipped). A full drive stops it with a "drive full" message. While it runs, Honkai Studio can't be closed,
+     and from the moment it starts no mode saves anything until you restart.
+   The report lists what was copied and merged (long lists show the first few files, then how many more), and
+   **Now, by hand** lists what is left to do. Click **Restart Honkai Studio**: every mode then reads your things.
+3. Quit the old folder's Recorder (right-click its tray icon › Quit), then run `Recorder\setup.bat` once in the new folder
+   (its own Python environment, and its shortcuts, which point at the folder it ran from). If a second Recorder is started
+   while one runs, its message names the folder of the running one (or says it may be the previous folder's copy). Round
+   reminders with **Start with Windows** on move by themselves: the import (and every start of Honkai Studio) points the
+   Windows startup entry at the new folder and says so once; a reminder watcher still running from the old folder is
+   closed (watchers from this version on), or, for 1.2.0 and older, stops at the next sign-out. A Start-menu shortcut made
+   with `tools\make_shortcut.ps1`: run it again from the new folder.
 
 Nothing in the old folder is changed or deleted: it stays a complete backup. Delete it yourself once everything is there.
 
@@ -151,7 +167,7 @@ Details (every column, look, face placement, sizes): [docs/card-details.md](card
 ### 🎞 Clips, 🎵 Music and ▶ Render steps
 - **Clips**: the video in play order (bar of the whole video, then Intro, Card, Content, Character cards, Outro). **Add** per section, **▲ ▼** reorder, **✕** takes a clip out (the file stays), double-click to watch. The ✎ round button edits the preset's **cut rules** in a sheet. **Next: Music**.
 - **Music**: lanes show where each track plays. **Pick…** opens your music library (search, ▶ to listen, click to add), **Add** takes a file, **▲ ▼ ✕** and the repeat chip order it. **Auto mix** (yellow) sets Clip sound and Music volume by listening, turns ducking off and levels the video to −14 LUFS. The sound settings are on the right; everything saves at once. **Next: Render**.
-- **Render**: the thumbnail, the video's length and the output file (**Change…**, **Open folder**, **Write description**, **Copy tags**); on the right resolution and codec, fps, quality, fade, **Videos fill the frame**. **Render video** works in the background (the round ✕ cancels), writes the `.txt`, then goes to **Done**.
+- **Render**: the thumbnail, the video's length and the output file (**Change…**, **Open folder**, **Write description**, **Copy tags**); on the right resolution and codec, fps, quality, fade, **Videos fill the frame**. **Render video** works in the background (the round ✕ cancels), writes the `.txt`, then goes to **Done**. Rendering again over an existing video first moves the old one (and its `.txt`) to the Recycle Bin. On a drive without a Recycle Bin (USB stick, network share) it asks: render to a new numbered file (`<name> (2).mp4`, which becomes the project's output) or replace the old one for good. A test file listed in `checks.json` is never replaced: the render goes to a numbered file.
 
 Details: [docs/video-details.md](video-details.md). Cut rules, music rules, codec and the description text: [Rules and description](#rules-and-description).
 
@@ -205,7 +221,10 @@ used last time, 18:00 at first), and the playlist (remembered
 per preset). **Upload** asks once more, then uploads in the background: a bar under the video shows the percentage, MB sent, speed and time
 left, and **Cancel** stops it within a few seconds, closes the upload on YouTube's side and deletes the unfinished video YouTube already
 made for it (only that one: same title, created after the upload started); if it can't be found, Notices says so and you delete it
-in Studio → Content. Each upload is logged in `youtube/upload.log` (what YouTube confirmed, when). Afterwards the button
+in Studio → Content. If the upload fails (network down after its retries), the app does the same cleanup; when it can't, Notices
+says a partial video may be left in Studio → Content. `<video>.youtube.json` is written as soon as YouTube has the video, before
+the thumbnail and the playlist: if one of those two steps fails, the video counts as uploaded and Notices lists what is missing
+(set the thumbnail / playlist in Studio). Publish on a video that is already up says so and shows its link. Each upload is logged in `youtube/upload.log` (what YouTube confirmed, when). Afterwards the button
 opens the video in YouTube Studio. A video is never uploaded twice (`<video>.youtube.json` keeps the link, and moves with the video on Clean up).
 The video and each Short are published on their own (each file has its own `.youtube.json`): a Short can go up before the video, after it or without it. One upload runs at a time: **Publish** pressed during an upload (the Shorts stay on a row under its bar) queues that file, shown with a clock; it starts when the current upload ends (a cancelled one too), and a click on it takes it out of the queue.
 Videos uploaded from a personal Google project **stay private** until you switch them in YouTube Studio (Google lifts this only after an
@@ -250,7 +269,7 @@ YouTube link once published. The left bar lists the presets; the page shows each
 of every run (gold dot: the best), and the latest videos on the right. It follows the file: no reload needed.
 
 ## 🗓 This week
-**This week** in the mode switcher. Per game (left bar), each recurring content with the time left until its round ends or resets, the end date in your local time, and whether a video of it is done for the current round (✓ + its title, from `history.json`). The rounds come from `calendar.json`; change them with **Edit calendar** (weekday + time pickers, a month grid; the shipped times are guesses marked **check the time**). **THIS PATCH** shows the patch on and suggests the version / week / round / King from the shared `Template_Generator\games\<GAME>\gamedata.json` (**Use suggestions**: one click, never by itself; the Template Generator values row has the same gold **Use** chip). **New-round reminders** open a panel when a round has been open for 30 minutes; **Start with Windows** adds a small background watcher (in your sign-in Run key, no admin rights; Task Manager lists it as *Honkai Studio reminders*) so you are reminded even when Honkai Studio is closed.
+**This week** in the mode switcher. Per game (left bar), each recurring content with the time left until its round ends or resets, the end date in your local time, and whether a video of it is done for the current round (✓ + its title, from `history.json`). The rounds come from `calendar.json`; change them with **Edit calendar** (weekday + time pickers, a month grid; the shipped times are guesses marked **check the time**). **THIS PATCH** shows the patch on and suggests the version / week / round / King from the shared `Template_Generator\games\<GAME>\gamedata.json` (**Use suggestions**: one click, never by itself; the Template Generator values row has the same gold **Use** chip). **New-round reminders** open a panel when a round has been open for 30 minutes; **Start with Windows** adds a small background watcher (in your sign-in Run key, no admin rights; Task Manager lists it as *Honkai Studio reminders*) so you are reminded even when Honkai Studio is closed. Saving the calendar with Start with Windows on also moves the startup entry to this folder if it pointed at another one (an older copy of Honkai Studio).
 
 Details (calendar format, reminders): [docs/this-week.md](this-week.md).
 
@@ -320,6 +339,18 @@ Details of both modes: [docs/editor-and-looks.md](editor-and-looks.md).
 - Colours: top of `videomaker\theme.py` (same night/violet/gold palette as the Template Generator).
 - Icon: `.venv\Scripts\python tools\make_icon.py <picture.png>` writes `icons\video_maker.ico`, used by every window and the taskbar.
 - Shortcut: `powershell -ExecutionPolicy Bypass -File tools\make_shortcut.ps1` creates **Honkai Studio.lnk** here and in the Start menu (pin either one to the taskbar; `-Icon some.ico` uses your own icon). Run it again if the folder moves.
+
+## Keyboard
+On the painted pages, **Tab** / **Shift+Tab** move a yellow ring through the buttons and **Enter** / **Space** press the
+one it is on. With no ring, **Enter** presses the page's yellow button (Make project, Next…), except when it would
+replace or recycle files or start a long job (Render video over an existing render, Generate over a same-name card,
+Clean up, Start the import): those need a click, or Tab to them first. While Settings is busy (an import), the
+keyboard reaches only what the mouse can (Cancel). In a text field, Tab and Enter keep their usual meaning.
+
+## When something goes wrong
+Errors are written to `logs\honkai_studio.log` in the Honkai Studio folder (a log over 1 MB becomes `.log.1` at the next
+start). It may hold **full paths** (your Windows user name, folder and file names): read it and remove what you don't
+want public before you attach it to a GitHub issue.
 
 ## Contributing and licence
 See [CONTRIBUTING.md](../CONTRIBUTING.md). Honkai Studio is released under the [MIT licence](../LICENSE); third-party

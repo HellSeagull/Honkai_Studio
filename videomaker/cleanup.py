@@ -3,7 +3,9 @@
 Nothing is ever deleted for good: takes go to the Windows Recycle Bin (restore them from there). A file on a
 drive without a Recycle Bin (USB stick, network share) is left where it is, and for a file too big for the bin
 Windows asks before deleting it for good (FOF_WANTNUKEWARNING); a "No" keeps it. The finished video is moved (not copied, not deleted) to the finished folder under its YouTube title.
-Folders themselves are never removed (the preset's Output folder stays).
+Folders themselves are never removed (the preset's Output folder stays): recycle() skips them unless the caller
+asks for a folder on purpose (folders=True: the Template Editor's Recycle template).
+Entries removed from a JSON file (Library, Looks) are kept in a <file>.deleted.json next to it (keep_deleted()).
 """
 from __future__ import annotations
 
@@ -122,16 +124,24 @@ def protected() -> set[str]:
     return out
 
 
-def recycle(paths: list[str | Path]) -> tuple[list[Path], list[Path]]:
+def recycle(paths: list[str | Path], folders: bool = False) -> tuple[list[Path], list[Path]]:
     """Send files to the Recycle Bin (never a permanent delete). Returns (recycled, failed).
     failed: still there (open in a player, the user said No to Windows' "delete for good?" question, or its
     drive has no Recycle Bin: has_recycle_bin() tells that case apart). Test files (checks.json, see
-    protected()) are skipped: they are in neither list."""
+    protected()) are skipped: they are in neither list.
+    Folders are skipped too, unless folders=True (a whole folder asked for on purpose, e.g. a template): then a
+    folder goes to the Recycle Bin with what it holds, except a folder holding a test file (skipped)."""
     done, failed = [], []
     keep = protected()
     bins: dict[str, bool] = {}
     for p in (Path(x) for x in paths):
-        if not p.is_file() or os.path.normcase(str(p.resolve())) in keep:
+        if p.is_dir():
+            if not folders:
+                continue
+            inside = os.path.normcase(str(p.resolve())).rstrip("\\") + "\\"
+            if any(k.startswith(inside) for k in keep):
+                continue
+        elif not p.is_file() or os.path.normcase(str(p.resolve())) in keep:
             continue
         drive = os.path.splitdrive(str(p.resolve()))[0].lower()
         if drive not in bins:
@@ -143,6 +153,31 @@ def recycle(paths: list[str | Path]) -> tuple[list[Path], list[Path]]:
         ok = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0 and not op.fAnyOperationsAborted
         (done if ok and not p.exists() else failed).append(p)
     return done, failed
+
+
+def keep_deleted(file: str | Path, record: dict) -> Path:
+    """Keep an entry removed from a JSON file in <file>.deleted.json next to it (a list, newest last), so it can be
+    copied back by hand: {"removed": "<date time>", ...record}. Returns that file. Raises OSError if it can't be read
+    or written. One that isn't valid JSON (edited by hand?) is never written over: it is renamed
+    <file>.deleted.bad.json (" (2)"… if that exists) and a new list is started."""
+    import datetime as dt
+    import json
+    file = Path(file)
+    out = file.with_name(file.stem + ".deleted.json")
+    try:
+        kept = json.loads(out.read_text(encoding="utf-8"))
+        if not isinstance(kept, list):
+            kept = [kept]
+    except FileNotFoundError:
+        kept = []
+    except ValueError:                             # not JSON / not UTF-8: its entries are kept aside, not lost
+        os.replace(out, free_path(out.with_name(file.stem + ".deleted.bad.json")))
+        kept = []
+    kept.append({"removed": dt.datetime.now().isoformat(timespec="seconds"), **record})
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_text(json.dumps(kept, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, out)
+    return out
 
 
 def with_sidecars(videos: list[str | Path]) -> list[Path]:

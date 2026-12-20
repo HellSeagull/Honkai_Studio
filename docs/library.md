@@ -22,7 +22,8 @@ The Library mode shows one tab per kind and a grid of entries (search box at the
   an entry of its own) or **Recycle picture**;
 - **Add picture…** (or Ctrl+V to paste one) into the style shown next to *Add / paste as* (‹ › to change it);
 - **Merge into…** another entry: for two spellings of one character (its pictures and tags move over); **Recycle** removes
-  the entry.
+  the entry. It asks first: its name, tags, other names and links go, its pictures go to the Recycle Bin, and the entry
+  itself is kept in `library.deleted.json` next to `library.json` (newest last), so you can copy it back by hand.
 
 A boss entry can also list its **`"titles"`**: its name as the game writes it above the life bar (`"titles": ["Alloy
 Mechatron: King Pom-Pom"]`, edited in `library.json`). Recordings are matched with them word by word, so a half-read

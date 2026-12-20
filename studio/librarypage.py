@@ -30,7 +30,7 @@ import time
 import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from tkinter import filedialog
+from tkinter import filedialog, messagebox
 
 from PIL import Image, ImageDraw, ImageGrab
 
@@ -702,7 +702,23 @@ class LibraryPage(CanvasPage, tk.Frame):
             self.redraw_later()
 
     def recycle_entry(self, it):
+        import copy
+        from videomaker.cleanup import keep_deleted
         name = it["name"]
+        n = sum(len(ps) for ps in it.get("pictures", {}).values())
+        pics = (ngettext("Its {n} picture goes to the Recycle Bin.", "Its {n} pictures go to the Recycle Bin.", n).format(n=n)
+                if n else _("It has no pictures."))
+        if not messagebox.askyesno(_("Recycle"), _(
+                "Remove {name} from the library?\n\nIts name, tags, other names and links are lost. {pictures} The "
+                "entry itself is kept in library.deleted.json next to library.json, so it can be copied back by "
+                "hand.").format(name=name, pictures=pics), parent=self):
+            return
+        try:
+            keep_deleted(self.lib.file, {"entry": copy.deepcopy(it)})
+        except OSError as e:
+            self.message = _("⚠ {name} was not removed: library.deleted.json could not be written ({error}).").format(
+                name=name, error=e)
+            return self.redraw_later()
         if self.lib.recycle_item(it):
             self.select(None)
             self.changed(_("{name} removed; its pictures are in the Recycle Bin.").format(name=name))

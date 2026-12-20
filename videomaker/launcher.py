@@ -421,11 +421,19 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
     def summary(self) -> str:
         cols, loose = self.slots()
         missing = [s.title for c in cols for s in c if not s.takes]
+        odd = [r.ident.aspect for r in self.recs.values() if r.ident and getattr(r.ident, "aspect", "")]
+        shape = (ngettext("{n} take is {shape}: only 16:9 recordings are read. Crop it to 16:9, or choose the preset "
+                          "in the Preset picker.",
+                          "{n} takes are not 16:9 ({shape}): only 16:9 recordings are read. Crop them to 16:9, or "
+                          "choose the preset in the Preset picker.", len(odd)).format(
+                     n=len(odd), shape=", ".join(sorted(set(odd)))) if odd else "")
         if not cols:
             problem = idf.ocr_problem()             # English texts (identify.py, N_): shown translated
-            return _(problem) if problem else _("Nothing recognised yet. Is this the recorder's folder?")
+            return _(problem) if problem else shape or _(
+                "Nothing recognised yet. Is this the recorder's folder? If it is, a game update may have changed "
+                "its screens: choose the preset in the Preset picker, and look for a newer Honkai Studio.")
         if missing:
-            return _("Missing: {list}").format(list=", ".join(missing))
+            return _("Missing: {list}").format(list=", ".join(missing)) + ("  " + shape if shape else "")
         if not any(s.chosen for c in cols for s in c):
             return _("Nothing checked: click a take to use it.")
         return _("Everything is here. Check the picks, then make the project.") + \
@@ -631,8 +639,9 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
             y += len(lines) * lh + 6
         return nx0, ny0, nx1, ny1
 
-    def big_button(self, p, w, h, label, fn, ready=True, key="make"):
-        """The yellow launcher button, bottom right (left of the round button)."""
+    def big_button(self, p, w, h, label, fn, ready=True, key="make", primary=True):
+        """The yellow launcher button, bottom right (left of the round button). primary=False: Enter doesn't
+        press it (an action that replaces / recycles files or runs for long needs a click or a focused Tab)."""
         bh = 74
         bw = SIDE_COL - 74 - 18                    # exactly under the right column: never over the main panel
         bx, by = w - 36 - 74 - 18 - bw, h - 24 - bh - 12
@@ -644,6 +653,8 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         p.text(bx + bh + (bw - bh) / 2 - 6, by + bh / 2, self.fit(label, size, "semi", bw - bh - 20), size, "semi",
                fill=YELLOW_INK if ready else "#3b3656", anchor="center")
         self.hits.append(((bx, by, bx + bw, by + bh), fn, key))
+        if ready and primary:
+            self.primary_key = key                 # Enter with no focus ring presses it (CanvasPage keyboard)
         return bx, by, bw, bh
 
     def round_button(self, p, cx, cy, icon, fn, key):
@@ -768,6 +779,8 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
             side = "lib_scroll" if e.x / self.k < self.pk["split"] else "pl_scroll"
             self.pk[side] = max(0, self.pk[side] - int(e.delta / 120) * 3)
             self.redraw_later()
+        elif self.page == "music" and self.wheel_sound(e):
+            return
         elif self.page in ("clips", "music"):
             self.clips_scroll = max(0.0, self.clips_scroll - e.delta / 120 * 60)
             self.redraw_later()

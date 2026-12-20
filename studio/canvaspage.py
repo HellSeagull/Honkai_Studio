@@ -11,6 +11,10 @@ fields over it. Doing that again for every mouse move was what made the app feel
   slide()           the next present() slides the new page in from the side; slide_in() slides the page as it is
                     (the shell, on a mode change: from below / above)
   in_background()   a slow picture (a template preview…) made in a thread, the page shown meanwhile
+  keyboard          Tab / Shift+Tab move a focus ring through the hot spots, Enter / Space press the focused one;
+                    Enter with nothing focused presses the page's main (yellow) button: self.primary_key, set while
+                    painting. Only the canvas listens: entry fields keep their own Tab / Enter, and a key the page
+                    binds itself (self.keys, e.g. Space in Music Video) is left to the page.
 
 A page using it keeps self.cv (the canvas), self.k (screen scaling), self.hits [(box, fn, key)] in 96-dpi
 units, and redraw() / redraw_later(). It calls init_canvas_page() after making its canvas.
@@ -68,6 +72,9 @@ class CanvasPage:
         self._slide = 0                      # -1 / 1: the next present() slides in from the left / right
         self._anim = None
         self._prev = None                    # last picture shown (the slide starts from it)
+        self._kb_key = None                  # the hot spot the keyboard focus ring is on (its key)
+        self._kb_item = None
+        self.primary_key = None              # the page's main (yellow) button: Enter presses it
         self.cv.bind("<Double-Button-1>", self._cp_double, add="+")
         self.cv.bind("<ButtonPress-1>", self._cp_press, add="+")
         self.cv.bind("<B1-Motion>", self._cp_motion_drag, add="+")
@@ -76,6 +83,11 @@ class CanvasPage:
         # Tk sends the wheel to the widget under the pointer: over a field placed on the page (an Entry, a
         # sheet cell…) the canvas never saw it, so the page didn't scroll. Hand those on to the canvas.
         self.cv.bind_all("<MouseWheel>", self._cp_wheel_child, add="+")
+        self.cv.bind("<Tab>", lambda e: self._kb_move(1), add="+")
+        self.cv.bind("<Shift-Tab>", lambda e: self._kb_move(-1), add="+")
+        self.cv.bind("<Return>", lambda e: self._kb_press("<Return>"), add="+")
+        self.cv.bind("<KP_Enter>", lambda e: self._kb_press("<Return>"), add="+")
+        self.cv.bind("<space>", lambda e: self._kb_press("<space>"), add="+")
 
     def _cp_wheel_child(self, e):
         cv = self.cv
@@ -101,6 +113,7 @@ class CanvasPage:
         self.hits = []
         self.widgets = []
         self.drags = []
+        self.primary_key = None
         cv = self.cv                                # everything but the picture, the fields, the overlays
         cv.addtag_all("old")
         for keep in ("bg", "w", "hover", "slide"):
@@ -130,6 +143,7 @@ class CanvasPage:
         self._prev = p.img
         self._shown = (p.img, list(getattr(p, "glass_boxes", [])), base) if base is not None else None
         self._cp_rehover()
+        self._kb_after_paint()
         done = self.__dict__.get("_after_present")
         if done is not None and p.img.size == (self.cv.winfo_width(), self.cv.winfo_height()):
             del self._after_present                 # the shell waits for a picture of the right size before showing
@@ -254,6 +268,7 @@ class CanvasPage:
         return None
 
     def _cp_press(self, e):
+        self._kb_set(None)                          # the mouse takes over: no focus ring
         sl = self._cp_slider_at(e)
         if sl is None:
             return
@@ -419,6 +434,116 @@ class CanvasPage:
             running.discard(key)
             done(box[0] if box else None)
         self.after(40, check)
+
+    # ------------------------------------------------------------ keyboard: Tab / Enter / Space over the hot spots
+    def kb_allowed(self, key) -> bool:
+        """May the keyboard reach this hot spot now? A page whose on_click refuses some clicks (busy, a job
+        running…) answers the same here, so Tab / Enter / Space never do what the mouse would refuse."""
+        return True
+
+    def _kb_hits(self) -> list:
+        """The hot spots Tab goes through, in reading order: keyed ones of a usable size, and only those above
+        the last full-page blocker (an open sheet / picker makes the page under it unclickable)."""
+        hits = [h for h in getattr(self, "hits", []) or [] if isinstance(h, tuple) and len(h) == 3
+                and isinstance(h[0], (tuple, list)) and len(h[0]) == 4]
+        try:
+            W, H = self.cv.winfo_width() / self.k, self.cv.winfo_height() / self.k
+        except tk.TclError:
+            return []
+        for i in range(len(hits) - 1, -1, -1):
+            (x0, y0, x1, y1), _fn, key = hits[i]
+            if key is None and x1 - x0 >= W * 0.9 and y1 - y0 >= H * 0.9:
+                hits = hits[i + 1:]
+                break
+        out, seen = [], set()
+        for box, fn, key in hits:
+            x0, y0, x1, y1 = box
+            if key is None or not callable(fn) or x1 - x0 < 4 or y1 - y0 < 4 or x1 <= 0 or y1 <= 0 \
+                    or x0 >= W or y0 >= H:
+                continue
+            try:
+                hash(key)
+            except TypeError:
+                continue
+            if not self.kb_allowed(key):            # refused right now (busy…): not focusable either
+                continue
+            if key in seen:                         # drawn twice (a hover state…): the last one counts
+                out = [h for h in out if h[2] != key]
+            seen.add(key)
+            out.append((box, fn, key))
+        out.sort(key=lambda h: (round(h[0][1] / 12), h[0][0]))
+        return out
+
+    def _kb_handled(self, seq: str) -> bool:
+        """True when the page binds seq itself (self.keys): that key stays the page's."""
+        return any(k == seq for k, _fn in getattr(self, "keys", []) or [])
+
+    def _kb_move(self, d: int):
+        hits = self._kb_hits()
+        if not hits:
+            self._kb_set(None)
+            return "break"
+        keys = [h[2] for h in hits]
+        if self._kb_key in keys:
+            i = (keys.index(self._kb_key) + d) % len(keys)
+        else:
+            i = 0 if d > 0 else len(keys) - 1
+        self._kb_set(keys[i])
+        return "break"
+
+    def _kb_press(self, seq: str):
+        if self._kb_handled(seq):
+            return None                             # the page's own binding (on the window) gets it
+        hits = {h[2]: h for h in self._kb_hits()}
+        key = self._kb_key if self._kb_key in hits else None
+        if key is None and seq == "<Return>":
+            key = self.primary_key if self.primary_key in hits else None
+        if key is None or not self.kb_allowed(key):
+            return None
+        hits[key][1]()
+        return "break"
+
+    def _kb_set(self, key):
+        self._kb_key = key
+        self._kb_draw()
+
+    def _kb_after_paint(self):
+        """After a repaint: the ring follows its hot spot by key (gone: no ring). The canvas takes the keyboard
+        when nothing else in the window has it, so Tab works without a click first."""
+        if self._kb_key is not None and self._kb_key not in {h[2] for h in self._kb_hits()}:
+            self._kb_key = None
+        self._kb_draw()
+        try:
+            if self.cv.winfo_ismapped():
+                f = self.cv.focus_get()
+                if f is None or f is self.cv.winfo_toplevel():
+                    self.cv.focus_set()
+        except (tk.TclError, KeyError):
+            pass
+
+    def _kb_draw(self):
+        cv = self.cv
+        if self._kb_item is not None:
+            cv.delete(self._kb_item)
+            self._kb_item = None
+        if self._kb_key is None:
+            return
+        box = next((h[0] for h in self._kb_hits() if h[2] == self._kb_key), None)
+        if box is None:
+            return
+        k, pad = self.k, 3
+        x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+        w, h = max(4, round((x1 - x0) * k)), max(4, round((y1 - y0) * k))
+        r = min(w, h) // 2 if abs(w - h) <= 3 or h <= 50 * k else round(14 * k)
+        self._kb_pic = ImageTk.PhotoImage(_rr_overlay(w, h, r, (0, 0, 0, 0), (255, 225, 74, 255)))
+        self._kb_pic2 = ImageTk.PhotoImage(_rr_overlay(max(2, w - 2), max(2, h - 2), max(1, r - 1), (0, 0, 0, 0),
+                                                       (255, 225, 74, 200)))
+        # two rings 1 px apart: a 2 px yellow line (the app's call-to-action colour), on the canvas, never a repaint
+        self._kb_item = "kbfocus"
+        cv.create_image(round(x0 * k), round(y0 * k), image=self._kb_pic, anchor="nw", tags=("kbfocus",))
+        cv.create_image(round(x0 * k) + 1, round(y0 * k) + 1, image=self._kb_pic2, anchor="nw",
+                        tags=("kbfocus",))
+        cv.tag_raise("kbfocus")
 
 
 class AreaDrag:

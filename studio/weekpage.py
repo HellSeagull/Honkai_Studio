@@ -287,14 +287,18 @@ class WeekPage(CanvasPage, tk.Frame):
                         c.pop("preset", None)
                     out.append(c)
                 g["contents"] = out
-            if startup != watcher.with_windows():
-                try:
-                    watcher.set_with_windows(startup)
+            started = ""
+            if startup != watcher.with_windows() or (startup and not watcher.points_here()):
+                try:                                      # (on, but another folder's: moved here)
+                    started = watcher.set_with_windows(startup)
                 except Exception as e:
                     raise ValueError(_("Start with Windows: {error}").format(error=f"{type(e).__name__}: {e}")) from None
             for key, pt in patch_forms.items():
                 self.save_patch(key, pt)
-            self.startup_note = ("  " + _("Starts with Windows: the reminder watcher is running.") if startup else "")
+            self.startup_note = ("  " + (_("Starts with Windows from this folder. The reminders running now come from "
+                                           "another folder: they stop when you sign out of Windows.")
+                                         if started == "other" else
+                                         _("Starts with Windows: the reminder watcher is running.")) if startup else "")
             rem.pop("_startup", None)                     # the user's Run key, not calendar.json
             try:
                 save(cal)

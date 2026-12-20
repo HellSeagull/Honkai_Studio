@@ -17,7 +17,7 @@ Record your Honkai runs, and Honkai Studio turns them into a score card and a fi
 
 ## What you need
 - **Windows 10 or 11**
-- **Python 3.12 or newer** (python.org)
+- **Python 3.12 or 3.13** (python.org). `Honkai Studio.bat` uses 3.12 first, then 3.13; a newer Python may lack some libraries.
 - **ffmpeg**, for the Recorder (`winget install Gyan.FFmpeg`)
 - **Game text in English** (Windows needs the English OCR language too)
 
@@ -68,16 +68,20 @@ The icon at the **top left** opens the mode switcher.
 
 More tools are under **Advanced**: [Library](docs/library.md), [Looks and Template Editor](docs/editor-and-looks.md),
 [Card Maker](Card_Maker/README.md), [BG Remover](BG_Remover/README.md), [Music Video](docs/music-video.md),
-[Phase Study](docs/phase-study.md) and [Score History](docs/guide.md#-score-history).
+[Phase Study](docs/phase-study.md) and [Score History](docs/guide.md#-score-history). Card Maker downloads its Star Rail
+game data (about 760 MB) the first time you open it.
 
 ## Updating
 1. Download the new zip and **Extract all…** into a **new** folder. Never extract it over your current folder: that would
    replace the files you changed in the app (calendar, descriptions, looks, Library lists, templates).
 2. Start `Honkai Studio.bat` in the new folder, open **Settings › Update › Import from a previous version** (Setup offers it
-   too) and pick your old folder. Your settings, history, YouTube sign-in, cards, Library pictures, templates and projects
+   too) and pick your old folder. It shows how much it will copy first, and refuses if the drive is too small. You can
+   cancel it between two files. Your settings, history, YouTube sign-in, cards, Library pictures, templates and projects
    are copied; the files you edited in the app are merged (your changes stay, the new version's additions come in).
    Click **Restart Honkai Studio**.
-3. Run `Recorder\setup.bat` once in the new folder (the Recorder's shortcuts point at the folder it ran from).
+3. Quit the old Recorder (right-click its tray icon › Quit) and run `Recorder\setup.bat` once in the new folder (the
+   Recorder's shortcuts point at the folder it ran from). Round reminders that start with Windows move to the new folder
+   by themselves.
 
 The old folder is never changed: delete it yourself once everything is there. **Settings › Update** shows your version and
 opens the Releases page (the app never checks for updates by itself). [Details](docs/guide.md#updating).
@@ -95,9 +99,12 @@ Setup steps: [docs/guide.md](docs/guide.md#-publish-on-youtube-optional).
   (Settings › Time & language › Language & region). [Details](docs/requirements.md#game-language-screens-and-servers).
 - **My hotkeys do nothing.** The NVIDIA overlay or the Game Bar may use the same keys. Change them in **Settings › Recorder**; it warns you.
 - **My screen isn't 16:9.** The Recorder records the biggest 16:9 area. Ultrawide screens are cropped at the sides.
+  Takes recorded another way (21:9…) aren't read: Recordings says so. Crop them to 16:9, or choose the preset in the Preset picker.
   [Details](docs/requirements.md#game-language-screens-and-servers).
 - **Where are my clips?** In `Videos\Honkai Recorder\<game exe>\` by default. **Settings › Folders** lists every folder.
 - **AV1 won't open in my editor.** Pick x264 on the Render page.
+- **Something went wrong.** Errors are written to `logs\honkai_studio.log` in the Honkai Studio folder. It may hold full
+  paths (your user name, folder names): read it and remove what you don't want public before you attach it to an issue.
 
 ## More
 - All documentation: [docs/](docs/README.md)

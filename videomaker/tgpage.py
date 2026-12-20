@@ -231,6 +231,16 @@ class TemplatePage(SlotForm):
         return _("✔ Everything is in place. Generate makes {name}.").format(name=cs.output_path(d).name)
 
     # ------------------------------------------------------------ generate, view
+    def tg_overwrites(self, d) -> bool:
+        """Would Generate replace a file already there (same name; numbered outputs never do)? Then Enter doesn't
+        press it. Unknown (no draft, a name rule failing): treated as yes."""
+        if d is None:
+            return True
+        try:
+            return cs.output_path(d).exists()
+        except Exception:
+            return True
+
     def tg_generate(self):
         stem, d = self.tg_current()
         if d is None or self.tg_rendering is not None:

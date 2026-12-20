@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import json
 import tkinter as tk
+from tkinter import messagebox
 
 import numpy as np
 from PIL import Image, ImageColor
@@ -88,6 +89,7 @@ class LooksPage(CanvasPage, tk.Frame):
         self.data = F.load()
         self.sel = ("look", next(iter(self._looks()), "")) if self._looks() else ("preset", next(iter(self._presets()), ""))
         self.adding = ""                 # "colour" / "shadow" (a look's + Add), "new" (+ New filter)
+        self.undone = None               # the last deleted (what, name, value): Undo puts it back
         self.lscroll = 0
         self.rscroll = 0
         self.game = "HSR"
@@ -169,10 +171,34 @@ class LooksPage(CanvasPage, tk.Frame):
             self.message = _("{name} is used by {used}: take it out there first.").format(name=name, used=", ".join(used))
             self.redraw_later()
             return
+        if not messagebox.askyesno(_("Delete"), _(
+                "Delete {name} from filters.json?\n\nIts values go with it. Undo (in this panel) brings it back; it is "
+                "also kept in filters.deleted.json next to filters.json.").format(name=name), parent=self):
+            return
         table = self.data["looks" if what == "look" else "presets"]
+        value = copy.deepcopy(table.get(name))
+        try:
+            from videomaker.cleanup import keep_deleted
+            keep_deleted(F.FILE, {"table": "looks" if what == "look" else "presets", "name": name, "value": value})
+        except OSError as e:
+            self.message = _("⚠ {name} was not deleted: filters.deleted.json could not be written ({error}).").format(
+                name=name, error=e)
+            return self.redraw_later()
         table.pop(name, None)
+        self.undone = (what, name, value)
         self.sel = ("look", next(iter(self._looks()), ""))
         self.write(_("{name} removed from filters.json.").format(name=name))
+
+    def undo_delete(self):
+        if not self.undone:
+            return
+        what, name, value = self.undone
+        table = self.data.setdefault("looks" if what == "look" else "presets", {})
+        back = name if name not in table else self.new_name(name, table)
+        table[back] = value
+        self.undone = None
+        self.sel, self.adding, self.rscroll = (what, back), "", 0
+        self.write(_("{name} is back in filters.json.").format(name=back))
 
     def rename(self, text: str):
         what, old = self.sel
@@ -572,27 +598,41 @@ class LooksPage(CanvasPage, tk.Frame):
         X, X1 = x0 + 22, x1 - 22
         what, name = self.sel
         table = self._looks() if what == "look" else self._presets()
+        # a short window (panel under 360 px: under ~660 px high): smaller gaps, so Duplicate / Delete stay inside
+        compact = y1 - y0 < 360
+        gap = (lambda big, small: small if compact else big)
         if name not in table:
-            p.text(X, y0 + 24, _("Pick a look or a filter on the left, or make a new one."), 10, fill=DIM,
-                   width=X1 - X, lines=3)
+            hint = _("Pick a look or a filter on the left, or make a new one.")
+            p.text(X, y0 + 24, hint, 10, fill=DIM, width=X1 - X, lines=3)
+            if self.undone:                      # one-step Undo of the last Delete
+                y = y0 + 24 + p.text_h(hint, 10, "", X1 - X, lines=3) + 12
+                self.button(p, (X, y, X1, y + 28), _("Undo: bring back {name}").format(name=self.undone[1]),
+                            self.undo_delete, "undo-del")
             return
-        y = y0 + 18 - self.rscroll
+        y = y0 + gap(18, 12) - self.rscroll
         head = (_("LOOK") if what == "look"
                 else _(KIND_LABELS[table[name].get("kind")]).upper() if table[name].get("kind") in KIND_LABELS
                 else _("FILTER"))
         p.text(X, y + 4, self.fit(head, 10, "semi", X1 - X), 10, "semi", fill=GOLD_HEX)
-        y += 28
+        y += gap(28, 24)
         self.entry(f"name:{what}:{name}", (X, y, X1, y + 28), name, self.rename)
-        y += 40
+        y += gap(40, 34)
         y = (self.look_editor if what == "look" else self.preset_editor)(p, X, y, X1, name)
         used = F.used_by(name)
-        y += 8
+        y += gap(8, 4)
         note = _("Used by {names}").format(names=", ".join(used)) if used else _("Not used by any template yet.")
         p.text(X, y, note, 9, fill=FAINT, width=X1 - X, lines=3)
-        y += p.text_h(note, 9, "", X1 - X, lines=3) + 14
-        half = (X1 - X - 8) / 2
-        self.button(p, (X, y, X + half, y + 28), _("Duplicate"), self.duplicate, "dup")
-        self.button(p, (X1 - half, y, X1, y + 28), _("Delete"), self.delete, "del", enabled=not used)
+        y += p.text_h(note, 9, "", X1 - X, lines=3) + gap(14, 8)
+        if self.undone:                          # one-step Undo of the last Delete, beside the buttons (no extra row)
+            third = (X1 - X - 16) / 3
+            self.button(p, (X, y, X + third, y + 28), _("Duplicate"), self.duplicate, "dup")
+            self.button(p, (X + third + 8, y, X + 2 * third + 8, y + 28), _("Delete"), self.delete, "del",
+                        enabled=not used)
+            self.button(p, (X1 - third, y, X1, y + 28), _("Undo"), self.undo_delete, "undo-del")
+        else:
+            half = (X1 - X - 8) / 2
+            self.button(p, (X, y, X + half, y + 28), _("Duplicate"), self.duplicate, "dup")
+            self.button(p, (X1 - half, y, X1, y + 28), _("Delete"), self.delete, "del", enabled=not used)
         bottom = y + 28 + self.rscroll
         if bottom > y1 - 10 and self.rscroll == 0:
             p.text(X1, y1 - 8, self.fit(_("mouse wheel: more"), 8, "", X1 - X), 8, fill=FAINT, anchor="se")

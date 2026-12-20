@@ -293,7 +293,8 @@ class DonePage:
         ready = (rendered and not self.cleaning and not self.pending and not self.uploading and not self.rendering
                  and not self.past_render)
         bx, by, bw, bh = self.big_button(p, w, h, _("Cleaning up…") if self.cleaning else _("It's done · Clean up"),
-                                         self.clean_up if ready else self.not_done, ready, "clean")
+                                         self.clean_up if ready else self.not_done, ready, "clean",
+                                         primary=False)    # recycles the run's takes: a click, never Enter
         self.round_button(p, w - 36 - 37, by + bh / 2, "back", lambda: self.show_page("video"), "back")
 
     # ------------------------------------------------------------ publish on YouTube
@@ -318,16 +319,25 @@ class DonePage:
         <file>.youtube.json): a Short needs neither the video's upload nor its end. During an upload, Upload
         queues it (one upload at a time, the next starts when it ends)."""
         if youtube.published(video):
-            return
+            return self.already_up(video)
         if self.uploading_of(video) or self.queued_of(video):
             self.message = (_("{name} is already uploading.") if self.uploading_of(video)
                             else _("{name} is already queued.")).format(name=Path(video).name)
             return self.redraw()
         PublishDialog(self, video, project)
 
+    def already_up(self, video):
+        """The guard against a second upload: say where the video already is."""
+        done = youtube.published(video) or {}
+        self.message = _("{name} is already on YouTube ({url}): it won't be uploaded again.").format(
+            name=Path(video).name, url=done.get("url") or done.get("studio") or "")
+        self.redraw()
+
     def start_upload(self, post: "youtube.Post", playlist_title: str):
-        if youtube.published(post.video) or self.uploading_of(post.video) or self.queued_of(post.video):
-            return                                      # never twice
+        if youtube.published(post.video):
+            return self.already_up(post.video)          # never twice
+        if self.uploading_of(post.video) or self.queued_of(post.video):
+            return
         if self.uploading:                              # one at a time: it starts when this one ends
             self.up_queue = getattr(self, "up_queue", []) + [(post, playlist_title)]
             self.message = _("Queued “{title}” ({privacy}): it uploads when the current upload ends "
@@ -363,6 +373,15 @@ class DonePage:
                 else:
                     msg = _("Upload cancelled. ⚠ The unfinished video couldn't be found to delete: check YouTube Studio "
                             "→ Content and delete it there.")
+            except youtube.UploadFailed as f:
+                err = youtube._reason(f.error) if hasattr(f.error, "content") else f.error
+                if f.removed:
+                    msg = _("⚠ Upload failed: {error}. The unfinished video was deleted from your channel.").format(error=err)
+                elif f.left:
+                    msg = _("⚠ Upload failed: {error}. A partial video may be left on your channel: check YouTube Studio "
+                            "→ Content ({url}) and delete it there.").format(error=err, url=youtube.STUDIO_CONTENT)
+                else:
+                    msg = _("⚠ Upload failed: {error}").format(error=err)
             except Exception as e:
                 msg = _("⚠ Upload failed: {error}").format(error=youtube._reason(e) if hasattr(e, "content") else e)
             self.calls.put(lambda: self.upload_ended(msg))

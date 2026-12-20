@@ -165,6 +165,18 @@ def channel(yt) -> str:
 
 
 # ------------------------------------------------------------------ upload
+class UploadFailed(Exception):
+    """The video upload failed after its retries. .error: the cause; .removed: ids of the half-uploaded videos
+    deleted from the channel; .left: True when one may still be there (check YouTube Studio → Content)."""
+
+    def __init__(self, error: BaseException, removed=(), left=False):
+        super().__init__(str(error))
+        self.error, self.removed, self.left = error, list(removed), left
+
+
+STUDIO_CONTENT = "https://studio.youtube.com/"
+
+
 class Cancelled(Exception):
     """The upload was stopped. .removed: the ids of the half-uploaded videos deleted from the channel;
     .left: True when YouTube may still show one (it couldn't be found to delete)."""
@@ -185,9 +197,55 @@ def log(line: str):
         pass
 
 
-def abandon(yt, req, title: str, since: float, progress=lambda frac, msg: None) -> tuple[list[str], bool]:
-    """After a cancel: close the upload session, then delete the half-uploaded video YouTube already made for it
-    (same title, created after `since`). Returns (deleted ids, still_there)."""
+FINISHED: set[str] = set()                         # ids of the uploads finished in this session: never deleted
+
+
+def finished_ids(video=None) -> set[str]:
+    """Video ids known to be finished uploads: this session's, plus every <video>.youtube.json record in the
+    folder of `video` (an earlier upload of a video with the same title)."""
+    ids = set(FINISHED)
+    if video:
+        try:
+            for f in Path(video).parent.glob("*.youtube.json"):
+                try:
+                    vid = json.loads(f.read_text(encoding="utf-8")).get("id")
+                except Exception:
+                    continue
+                if vid:
+                    ids.add(vid)
+        except OSError:
+            pass
+    return ids
+
+
+def _session_video_id(error=None) -> str | None:
+    """The video id of the failed upload session, when YouTube gave one (a video resource in the error's body).
+    The resumable session itself only returns the id once the upload is complete."""
+    try:
+        data = json.loads(error.content.decode())
+        if isinstance(data, dict) and data.get("kind") == "youtube#video" and data.get("id"):
+            return data["id"]
+    except Exception:
+        pass
+    return None
+
+
+def _unfinished(yt, vid: str) -> bool:
+    """False when YouTube says the video is a finished upload (processed); True if unfinished / processing,
+    or when its status can't be read (it is then judged by title, time and the finished ids only)."""
+    try:
+        items = yt.videos().list(part="status", id=vid).execute().get("items", [])
+    except Exception:
+        return True
+    return not items or items[0].get("status", {}).get("uploadStatus") != "processed"
+
+
+def abandon(yt, req, title: str, since: float, progress=lambda frac, msg: None, video=None,
+            own_id: str | None = None) -> tuple[list[str], bool]:
+    """After a cancel or a failure: close the upload session, then delete the half-uploaded video YouTube made
+    for it. Only one video is deleted: own_id when the session gave it, else the newest upload with the same title
+    created after `since` that is not a finished upload (never this session's finished ones nor any id recorded in
+    a .youtube.json next to `video`) and not processed. Returns (deleted ids, still_there)."""
     uri = getattr(req, "resumable_uri", None)
     if uri:
         try:
@@ -195,14 +253,25 @@ def abandon(yt, req, title: str, since: float, progress=lambda frac, msg: None) 
             log(f"cancel: session closed ({resp.status})")
         except Exception as e:
             log(f"cancel: closing the session failed: {e}")
+    keep = finished_ids(video)
+    if own_id:
+        if own_id in keep:
+            log(f"cancel: {own_id} is a finished upload, not deleted")
+            return [], False
+        try:
+            yt.videos().delete(id=own_id).execute()
+            log(f"cancel: deleted the unfinished video {own_id}")
+            return [own_id], False
+        except Exception as e:
+            log(f"cancel: deleting {own_id} failed: {_reason(e)}")
+            return [], True
     try:
         uploads = yt.channels().list(part="contentDetails", mine=True).execute()["items"][0][
             "contentDetails"]["relatedPlaylists"]["uploads"]
     except Exception as e:
         log(f"cancel: no uploads list: {e}")
         return [], True
-    from datetime import datetime, timezone
-    deleted = []
+    from datetime import datetime
     for attempt in range(8):                       # the half video can take a few seconds to show up
         progress(0.0, _("Removing the unfinished upload from YouTube…"))
         try:
@@ -210,6 +279,7 @@ def abandon(yt, req, title: str, since: float, progress=lambda frac, msg: None) 
         except Exception as e:
             log(f"cancel: listing uploads failed: {e}")
             items = []
+        found = []
         for it in items:
             sn = it["snippet"]
             vid = sn.get("resourceId", {}).get("videoId")
@@ -217,15 +287,19 @@ def abandon(yt, req, title: str, since: float, progress=lambda frac, msg: None) 
                 when = datetime.fromisoformat(sn["publishedAt"].replace("Z", "+00:00")).timestamp()
             except Exception:
                 when = 0
-            if vid and vid not in deleted and sn.get("title") == title and when >= since - 120:
-                try:
-                    yt.videos().delete(id=vid).execute()
-                    deleted.append(vid)
-                    log(f"cancel: deleted the unfinished video {vid}")
-                except Exception as e:
-                    log(f"cancel: deleting {vid} failed: {_reason(e)}")
-        if deleted:
-            return deleted, False
+            if vid and vid not in keep and sn.get("title") == title and when >= since - 120:
+                found.append((when, vid))
+        for _when, vid in sorted(found, reverse=True):          # newest first; only one is deleted
+            if not _unfinished(yt, vid):
+                log(f"cancel: {vid} is a finished upload, not deleted")
+                continue
+            try:
+                yt.videos().delete(id=vid).execute()
+                log(f"cancel: deleted the unfinished video {vid}")
+                return [vid], False
+            except Exception as e:
+                log(f"cancel: deleting {vid} failed: {_reason(e)}")
+                return [], True
         time.sleep(3)
     log("cancel: no unfinished video found to delete")
     return [], True
@@ -236,10 +310,16 @@ def _mb(n: float) -> str:
 
 
 def upload(yt, post: Post, progress=lambda frac, msg: None, cancel=None) -> dict:
-    """Upload, then thumbnail and playlist. Returns {"id", "url", "warnings"}; writes <video>.youtube.json.
-    cancel: a threading.Event; set it to stop between two pieces (raises Cancelled)."""
+    """Upload, then thumbnail and playlist. Returns {"id", "url", "warnings"}; writes <video>.youtube.json as soon
+    as YouTube returns the video id (before the thumbnail and playlist: never uploaded twice), again with warnings.
+    cancel: a threading.Event; set it to stop between two pieces (raises Cancelled). A failure after the retries
+    raises UploadFailed (the half-uploaded video is deleted when it can be found)."""
     from googleapiclient.errors import HttpError
     from googleapiclient.http import MediaFileUpload
+    try:
+        from httplib2 import HttpLib2Error         # httplib2's "server not found" etc. are not OSErrors
+    except ImportError:                            # pragma: no cover
+        HttpLib2Error = OSError
     status = {"privacyStatus": post.privacy, "selfDeclaredMadeForKids": False, "embeddable": True}
     if post.publish_at:
         status.update(privacyStatus="private", publishAt=post.publish_at)
@@ -258,7 +338,7 @@ def upload(yt, post: Post, progress=lambda frac, msg: None, cancel=None) -> dict
     while resp is None:
         if cancel is not None and cancel.is_set():
             log("upload cancelled by the user")
-            removed, left = abandon(yt, req, post.title, t0, progress)
+            removed, left = abandon(yt, req, post.title, t0, progress, video=post.video)
             raise Cancelled(removed, left)
         try:
             st, resp = req.next_chunk()
@@ -279,36 +359,71 @@ def upload(yt, post: Post, progress=lambda frac, msg: None, cancel=None) -> dict
                 tries += 1
                 time.sleep(2 ** tries)
                 continue
-            raise
-        except (ConnectionError, TimeoutError, OSError):
+            _failed(yt, req, post, t0, e, progress)
+        except (ConnectionError, TimeoutError, OSError, HttpLib2Error) as e:
             if tries < 5:
                 tries += 1
+                log(f"  network error, retry {tries}/5: {e}")
                 time.sleep(2 ** tries)
                 continue
-            raise
+            _failed(yt, req, post, t0, e, progress)
     vid = resp["id"]
+    FINISHED.add(vid)                              # a later failed upload with the same title never deletes it
     log(f"upload done: {vid} after {time.time() - t0:.0f} s")
     warnings = []
+    out = {"id": vid, "url": f"https://youtu.be/{vid}", "studio": f"https://studio.youtube.com/video/{vid}/edit",
+           "title": post.title, "privacy": status["privacyStatus"], "publish_at": post.publish_at,
+           "uploaded": time.strftime("%Y-%m-%d %H:%M:%S"), "warnings": warnings}
+    _save_record(post.video, out)                  # the video is on YouTube now: never upload it again
     if post.thumbnail and Path(post.thumbnail).exists():
         progress(1.0, _("Thumbnail…"))
         try:
             jpg = thumbnail_jpeg(post.thumbnail, YT_DIR / "thumb.jpg")
             yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(jpg), mimetype="image/jpeg")).execute()
-        except HttpError as e:
-            warnings.append(_("thumbnail not set (is the channel verified for custom thumbnails?): {reason}").format(
-                reason=_reason(e)))
+        except Exception as e:                     # the video is up: a step after it only gives a warning
+            log(f"thumbnail failed: {_reason(e)}")
+            # YouTube refusing it (403: custom thumbnails need a verified channel) vs. anything else (network…)
+            refused = isinstance(e, HttpError) and getattr(e.resp, "status", None) == 403
+            text = (_("thumbnail not set (is the channel verified for custom thumbnails?): {reason}") if refused
+                    else _("thumbnail not set: {reason}"))
+            warnings.append(text.format(reason=_reason(e)))
     if post.playlist:
         progress(1.0, _("Playlist…"))
         try:
             yt.playlistItems().insert(part="snippet", body={"snippet": {
                 "playlistId": post.playlist, "resourceId": {"kind": "youtube#video", "videoId": vid}}}).execute()
-        except HttpError as e:
+        except Exception as e:
+            log(f"playlist failed: {_reason(e)}")
             warnings.append(_("not added to the playlist: {reason}").format(reason=_reason(e)))
-    out = {"id": vid, "url": f"https://youtu.be/{vid}", "studio": f"https://studio.youtube.com/video/{vid}/edit",
-           "title": post.title, "privacy": status["privacyStatus"], "publish_at": post.publish_at,
-           "uploaded": time.strftime("%Y-%m-%d %H:%M:%S"), "warnings": warnings}
-    record(post.video, out)
+    if warnings:
+        _save_record(post.video, out)
     return out
+
+
+def _save_record(video, out: dict):
+    """Writes <video>.youtube.json; if that fails the upload still counts (a warning says the guard is missing)."""
+    try:
+        record(video, out)
+    except OSError as e:
+        log(f"record failed: {e}")
+        msg = _("couldn't save {name} ({error}): don't publish this video again, it is on YouTube").format(
+            name=record_path(video).name, error=e)
+        if msg not in out["warnings"]:
+            out["warnings"].append(msg)
+
+
+def _failed(yt, req, post: Post, since: float, error: BaseException, progress):
+    """The upload gave up: delete the half-uploaded video YouTube may have made, then raise UploadFailed."""
+    log(f"upload failed: {_reason(error)}")
+    if not getattr(req, "resumable_uri", None):    # no upload session yet: YouTube made no video
+        raise UploadFailed(error, [], False) from error
+    try:
+        removed, left = abandon(yt, req, post.title, since, progress, video=post.video,
+                                own_id=_session_video_id(error))
+    except Exception as e:                         # offline: nothing could be checked
+        log(f"failed upload: cleanup impossible: {e}")
+        removed, left = [], True
+    raise UploadFailed(error, removed, left) from error
 
 
 def _reason(e) -> str:

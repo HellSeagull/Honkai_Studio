@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
@@ -34,8 +35,25 @@ class _FailureScan:
     def __init__(self):
         self.failure = ""
         self._after_error = False
+        self._tail = deque(maxlen=20)       # last lines of the output
+        self._before_help = deque(maxlen=20)  # last lines before a help block
+        self._in_help = False
+
+    def summary(self) -> str:
+        """Last lines of the output, cut at the help text a parse error is followed by (the reason comes
+        before it), led by the FAILURE line when that is not among them."""
+        lines = list(self._before_help or self._tail)
+        if self.failure and self.failure not in (l.strip() for l in lines):
+            lines.insert(0, self.failure)
+        return "\n".join(lines)
 
     def feed(self, line: str) -> None:
+        if line.strip():
+            self._tail.append(line)
+            if line.strip() == "Description:" or line.startswith("Usage:"):
+                self._in_help = True
+            if not self._in_help:
+                self._before_help.append(line)
         line = line.strip()
         if not line:
             return
@@ -52,7 +70,12 @@ class CliError(RuntimeError):
     """AnimeStudio.CLI.exe failed (non-zero exit code, or a failure line in its output)."""
 
     def __init__(self, result: "CliResult"):
-        tail = "\n".join(result.output.splitlines()[-20:])
+        tail = result.summary
+        if not tail:
+            scan = _FailureScan()
+            for l in result.output.splitlines():
+                scan.feed(l)
+            tail = scan.summary()
         why = f"exit code {result.returncode}" + (f", {result.failure}" if result.failure else "")
         super().__init__(f"AnimeStudio CLI failed ({why}): {' '.join(result.args)}\n{tail}")
         self.result = result
@@ -64,6 +87,7 @@ class CliResult:
     returncode: int
     output: str          # stdout + stderr (empty when on_line streamed it)
     failure: str = ""    # first output line that means the run failed (the exit code alone is not reliable)
+    summary: str = ""    # the lines that say why it failed (kept while streaming, when output is empty)
 
     @property
     def ok(self) -> bool:
@@ -93,7 +117,7 @@ def run(args: Sequence[str], *, check: bool = True, on_line: Callable[[str], Non
         scan = _FailureScan()
         for l in out.splitlines():
             scan.feed(l)
-        result = CliResult(cmd, p.returncode, out, scan.failure)
+        result = CliResult(cmd, p.returncode, out, scan.failure, scan.summary())
     else:
         scan = _FailureScan()
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
@@ -106,7 +130,7 @@ def run(args: Sequence[str], *, check: bool = True, on_line: Callable[[str], Non
                 scan.feed(line)
                 on_line(line)
             p.wait(timeout)
-        result = CliResult(cmd, p.returncode, "", scan.failure)
+        result = CliResult(cmd, p.returncode, "", scan.failure, scan.summary())
     if check and not result.ok:
         raise CliError(result)
     return result

@@ -27,6 +27,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from .engine import FFMPEG, NO_WINDOW, probe
+from studio.i18n import N_
 
 W, H = 1280, 720                      # frames are read at this size
 BOSS_BOX = (0.27, 0.0, 0.70, 0.06)    # boss name above the life bar (fractions of the frame)
@@ -151,13 +152,18 @@ class Word:
 
 
 OCR_LANGUAGE = "en-US"     # the words matched below (HUD, results screen, boss names) are the game's English text
-OCR_NO_ENGLISH = ("Windows OCR has no English: recordings are read badly or not at all. Add English (United States) "
-                  "in Windows Settings › Time & language › Language & region (the game's text language must be English).")
+# what ocr_problem() says: English, marked for the translations (N_); the window shows them with _()
+OCR_NO_ENGLISH = N_("Windows OCR has no English: recordings are read badly or not at all. Add English (United States) "
+                    "in Windows Settings › Time & language › Language & region (the game's text language must be "
+                    "English).")
+OCR_NO_LIBRARIES = N_("The Windows OCR libraries are missing: start Honkai Studio with Honkai Studio.bat (it installs "
+                      "them).")
 _ocr_problem: str | None = None
 
 
 def ocr_problem() -> str:
-    """"" when the English Windows OCR is installed, else what to do about it (checked once, cheap)."""
+    """"" when the English Windows OCR is installed, else what to do about it (checked once, cheap; English: show it
+    with _())."""
     global _ocr_problem
     if _ocr_problem is None:
         try:
@@ -165,8 +171,7 @@ def ocr_problem() -> str:
             from winrt.windows.media.ocr import OcrEngine
             _ocr_problem = "" if OcrEngine.is_language_supported(Language(OCR_LANGUAGE)) else OCR_NO_ENGLISH
         except Exception:
-            _ocr_problem = ("The Windows OCR libraries are missing: start Honkai Studio with Honkai Studio.bat "
-                            "(it installs them).")
+            _ocr_problem = OCR_NO_LIBRARIES
     return _ocr_problem
 
 

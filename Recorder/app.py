@@ -22,6 +22,7 @@ from PIL import Image, ImageDraw
 import config
 from config import APP_DIR, CONFIG_PATH, load_config
 from hotkeys import HotkeyManager
+from lang import _
 from recorder import CaptureEngine, find_ffmpeg
 
 logging.basicConfig(
@@ -59,15 +60,16 @@ class App:
         self.cfg = load_config()
         if config.CONFIG_ERROR:
             ctypes.windll.user32.MessageBoxW(
-                None, f"config.json has an error and was ignored (default settings are used):\n\n"
-                      f"{config.CONFIG_ERROR}\n\nCommon causes: a comma after the last setting, "
-                      f"a missing comma between settings, or a missing quote.",
+                None, _("config.json has an error and was ignored (default settings are used):\n\n{error}\n\n"
+                        "Common causes: a comma after the last setting, a missing comma between settings, "
+                        "or a missing quote.").format(error=config.CONFIG_ERROR),
                 APP_NAME, 0x30)
         ffmpeg = find_ffmpeg(self.cfg)
         if not ffmpeg:
             ctypes.windll.user32.MessageBoxW(
-                None, "ffmpeg.exe was not found.\n\nInstall it with:\n  winget install Gyan.FFmpeg\n"
-                      "or put it in ReplayRecorder\\ffmpeg\\bin\\, or set ffmpeg_path in config.json.",
+                None, _("ffmpeg.exe was not found.\n\nInstall it with:\n  winget install Gyan.FFmpeg\n"
+                        "or put it in {folder}, or set ffmpeg_path in config.json.").format(
+                    folder=APP_DIR / "ffmpeg" / "bin"),
                 APP_NAME, 0x10)
             sys.exit(1)
         log.info("Using ffmpeg: %s", ffmpeg)
@@ -84,7 +86,7 @@ class App:
             "save_replay": (hk["save_replay"], self.engine.save_replay),
             "toggle_record": (hk["toggle_record"], self.engine.toggle_record),
             "toggle_replay": (hk["toggle_replay"], self.engine.toggle_replay),
-        }, on_error=lambda m: self.notify("Hotkey problem", m, error=True))
+        }, on_error=lambda m: self.notify(_("Hotkey problem"), m, error=True))
 
     def hotkey_watch(self):
         """Every 2 s: hotkeys changed in config.json (Honkai Studio's Settings > Recorder) are registered again,
@@ -128,24 +130,25 @@ class App:
         hk = self.cfg["hotkeys"]
         item = pystray.MenuItem
         return pystray.Menu(
-            item(lambda _: f"Instant Replay ({hk['toggle_replay'].upper()})",
+            item(lambda i: _("Instant Replay ({keys})").format(keys=hk['toggle_replay'].upper()),
                  lambda: threading.Thread(target=self.engine.toggle_replay, daemon=True).start(),
-                 checked=lambda _: self.engine.replay_on),
-            item(lambda _: f"Save replay ({hk['save_replay'].upper()})",
+                 checked=lambda i: self.engine.replay_on),
+            item(lambda i: _("Save replay ({keys})").format(keys=hk['save_replay'].upper()),
                  lambda: threading.Thread(target=self.engine.save_replay, daemon=True).start(),
-                 enabled=lambda _: self.engine.replay_on),
-            item(lambda _: ("Stop recording" if self.engine.recording else "Start recording")
-                 + f" ({hk['toggle_record'].upper()})",
+                 enabled=lambda i: self.engine.replay_on),
+            item(lambda i: (_("Stop recording ({keys})") if self.engine.recording else _("Start recording ({keys})"))
+                 .format(keys=hk['toggle_record'].upper()),
                  lambda: threading.Thread(target=self.engine.toggle_record, daemon=True).start()),
             pystray.Menu.SEPARATOR,
-            item(lambda _: "✓ Got it: new round of " + ", ".join(i["label"] for i in self.rounds_pending),
-                 self.confirm_rounds, visible=lambda _: bool(self.rounds_pending)),
-            item("Open Recordings (Video Maker)", self.open_recordings, default=True),
-            item("Open videos folder", self.open_folder),
-            item("Settings (config.json)", lambda: os.startfile(CONFIG_PATH)),
-            item("Open log", lambda: os.startfile(APP_DIR / "app.log")),
+            item(lambda i: _("✓ Got it: new round of {list}").format(
+                     list=", ".join(r["label"] for r in self.rounds_pending)),
+                 self.confirm_rounds, visible=lambda i: bool(self.rounds_pending)),
+            item(lambda i: _("Open Recordings (Video Maker)"), self.open_recordings, default=True),
+            item(lambda i: _("Open videos folder"), self.open_folder),
+            item(lambda i: _("Settings (config.json)"), lambda: os.startfile(CONFIG_PATH)),
+            item(lambda i: _("Open log"), lambda: os.startfile(APP_DIR / "app.log")),
             pystray.Menu.SEPARATOR,
-            item("Quit", self.quit),
+            item(lambda i: _("Quit"), self.quit),
         )
 
     def open_recordings(self):
@@ -155,7 +158,8 @@ class App:
         main = vm / "main.py"
         pyw = vm / ".venv" / "Scripts" / "pythonw.exe"
         if not main.exists() or not pyw.exists():
-            self.notify("Video Maker not found", f"Set video_maker_dir in config.json (now: {vm})", error=True)
+            self.notify(_("Honkai Studio not found"),
+                        _("Set video_maker_dir in config.json (now: {folder})").format(folder=vm), error=True)
             return
         folder = self.engine.last_folder or ""
         subprocess.Popen([str(pyw), str(main), "--inbox"] + ([str(folder)] if folder else []), cwd=str(vm))
@@ -200,8 +204,8 @@ class App:
             log.exception("recording mutex")
         state = "rec" if e.recording else "replay" if e.replay_on else "idle"
         self.icon.icon = ICONS[state]
-        self.icon.title = {"rec": f"{APP_NAME} - recording", "replay": f"{APP_NAME} - instant replay on",
-                           "idle": f"{APP_NAME} - idle"}[state]
+        self.icon.title = {"rec": _("{app} - recording"), "replay": _("{app} - instant replay on"),
+                           "idle": _("{app} - idle")}[state].format(app=APP_NAME)
         self.icon.update_menu()
 
     def _setup(self, icon):
@@ -238,8 +242,8 @@ class App:
                     log.info("new round reminder (Windows notification, Honkai Studio not running): %s",
                              rounds.describe(due))
                     try:
-                        self.icon.notify("Time to record! Right-click the tray icon → Got it to stop these "
-                                         "reminders.", "New round: " + rounds.describe(due))
+                        self.icon.notify(_("Time to record! Right-click the tray icon → Got it to stop these "
+                                           "reminders."), _("New round: {list}").format(list=rounds.describe(due)))
                     except Exception:
                         log.exception("round reminder: Windows notification failed")
                     rounds.said([i["key"] for i in due])
@@ -267,7 +271,7 @@ if __name__ == "__main__":
     # single instance
     ctypes.windll.kernel32.CreateMutexW(None, False, "ReplayRecorder_single_instance")
     if ctypes.windll.kernel32.GetLastError() == 183:
-        ctypes.windll.user32.MessageBoxW(None, f"{APP_NAME} is already running (see the tray).",
+        ctypes.windll.user32.MessageBoxW(None, _("{app} is already running (see the tray).").format(app=APP_NAME),
                                          APP_NAME, 0x40)
         sys.exit(0)
     App().run()

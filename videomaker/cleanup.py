@@ -1,7 +1,8 @@
 """Done step: once the user says the video is OK, tidy up.
 
-Nothing is ever deleted for good: takes go to the Windows Recycle Bin (restore them from there), the
-finished video is moved (not copied, not deleted) to the finished folder under its YouTube title.
+Nothing is ever deleted for good: takes go to the Windows Recycle Bin (restore them from there). A file on a
+drive without a Recycle Bin (USB stick, network share) is left where it is, and for a file too big for the bin
+Windows asks before deleting it for good (FOF_WANTNUKEWARNING); a "No" keeps it. The finished video is moved (not copied, not deleted) to the finished folder under its YouTube title.
 Folders themselves are never removed (the preset's Output folder stays).
 """
 from __future__ import annotations
@@ -79,6 +80,26 @@ class _SHFILEOPSTRUCTW(ctypes.Structure):
 
 FO_DELETE = 3
 FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI = 0x4, 0x10, 0x40, 0x400
+FOF_WANTNUKEWARNING = 0x4000     # Windows asks before a permanent delete, even with FOF_NOCONFIRMATION (Win32 docs)
+RECYCLE_FLAGS = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING
+DRIVE_FIXED = 3
+
+
+class _SHQUERYRBINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("i64Size", ctypes.c_int64), ("i64NumItems", ctypes.c_int64)]
+
+
+def has_recycle_bin(path: str | Path) -> bool:
+    """True when the drive of path keeps deleted files in a Recycle Bin: a fixed drive whose bin answers.
+    Removable drives and network shares have none: Windows would delete their files for good."""
+    try:
+        root = os.path.splitdrive(str(Path(path).resolve()))[0] + "\\"
+        if ctypes.windll.kernel32.GetDriveTypeW(root) != DRIVE_FIXED:
+            return False
+        info = _SHQUERYRBINFO(ctypes.sizeof(_SHQUERYRBINFO), 0, 0)
+        return ctypes.windll.shell32.SHQueryRecycleBinW(root, ctypes.byref(info)) == 0
+    except (OSError, AttributeError):
+        return False
 
 
 CHECKS = Path(__file__).resolve().parent.parent / "checks.json"
@@ -103,14 +124,22 @@ def protected() -> set[str]:
 
 def recycle(paths: list[str | Path]) -> tuple[list[Path], list[Path]]:
     """Send files to the Recycle Bin (never a permanent delete). Returns (recycled, failed).
-    Test files (checks.json, see protected()) are skipped: they are in neither list."""
+    failed: still there (open in a player, the user said No to Windows' "delete for good?" question, or its
+    drive has no Recycle Bin: has_recycle_bin() tells that case apart). Test files (checks.json, see
+    protected()) are skipped: they are in neither list."""
     done, failed = [], []
     keep = protected()
+    bins: dict[str, bool] = {}
     for p in (Path(x) for x in paths):
         if not p.is_file() or os.path.normcase(str(p.resolve())) in keep:
             continue
-        op = _SHFILEOPSTRUCTW(None, FO_DELETE, str(p.resolve()) + "\0\0", None,
-                              FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI, False, None, None)
+        drive = os.path.splitdrive(str(p.resolve()))[0].lower()
+        if drive not in bins:
+            bins[drive] = has_recycle_bin(p)
+        if not bins[drive]:
+            failed.append(p)
+            continue
+        op = _SHFILEOPSTRUCTW(None, FO_DELETE, str(p.resolve()) + "\0\0", None, RECYCLE_FLAGS, False, None, None)
         ok = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0 and not op.fAnyOperationsAborted
         (done if ok and not p.exists() else failed).append(p)
     return done, failed

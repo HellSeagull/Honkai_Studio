@@ -6,6 +6,13 @@ The Library mode and the AnimeStudio-based "From game" view in detail. The short
 
 One picture library per game: `Template_Generator\games\<GAME>\library.json` lists the entries, their pictures are in
 `pictures\<kind>\<style>\` (a style = how the picture looks in one template: card portrait, Memorial tile, thumbnail…).
+
+**The list ships pre-filled, the pictures don't.** `library.json` comes with the author's entries (about 230 for Hi3rd and
+50 for Star Rail: characters, bosses, weapons, stigmata, Astral Ops… with names, short names, other names, types, tags and
+the file names their pictures would have). `pictures\` is not shipped (game art): those entries show an empty tile with
+their name until you add a picture (**Add picture…**, Ctrl+V, From game › **Add to**), and the file name it gets is yours
+to keep. They are kept because the names do work without pictures: recordings are matched with them, titles, tags and
+descriptions use them, and the Card page lists them. An entry you never need can be **Recycle**d.
 The Library mode shows one tab per kind and a grid of entries (search box at the top). Click an entry to:
 - set its **name**, **short name** and **tags** (saved when you leave the field), its **type** (QUA, MECH…; Star Rail:
   Physical, Fire…) and, for Hi3rd characters, its **default weapon and stigmata** (click, then pick one in the grid);

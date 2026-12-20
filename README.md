@@ -28,8 +28,13 @@ Full list: [docs/requirements.md](docs/requirements.md).
 ## Get started
 You need no GIMP, no game art and no YouTube account.
 
-1. **Install.** Download or clone this project and double-click **`Honkai Studio.bat`**. The first start installs
-   everything (a few minutes, internet needed) and opens **Setup**: five short, pre-filled steps. Later starts are instant.
+1. **Install.** Download the zip from the [Releases](https://github.com/HellSeagull/Honkai_Studio/releases) page (or clone
+   this project). Right-click the zip › **Extract all…** first (started from inside the zip, nothing can be saved), then
+   double-click **`Honkai Studio.bat`** in the extracted folder. Windows may warn that the file came from the internet
+   ("Windows protected your PC": **More info** › **Run anyway**, or right-click the zip › Properties › **Unblock** before
+   extracting). The first start installs everything (a few minutes, internet needed) and opens **Setup**: five short,
+   pre-filled steps. Later starts are instant. The app speaks your Windows language when it has it (English, Français);
+   **Settings › Language** picks another one.
    ![The empty Video Maker window](docs/images/step1-video-maker.png)
 2. **First recording.** Install ffmpeg, run `Recorder\setup.bat` once, then start **Honkai Recorder** from the Desktop or
    Start menu. Run the game borderless / windowed fullscreen. **Alt+F9** starts / stops a recording, **Alt+F10** saves the
@@ -59,11 +64,23 @@ The icon at the **top left** opens the mode switcher.
 |---|---|
 | **Video Maker** | Recordings → Card → Clips → Music → Render → Done: the whole video. [Guide](docs/guide.md#video-maker) |
 | **This week** | Which recurring content ends when, and whether you already posted it. [Details](docs/this-week.md) |
-| **Settings** (gear) | Backdrop, interface language (English / Français), folders, video titles and tags, Recorder hotkeys, first-run Setup. [Guide](docs/guide.md#settings--folders-presets-recorder-setup) |
+| **Settings** (gear) | Backdrop, interface language (English / Français), folders, video titles and tags, Recorder hotkeys, first-run Setup, version and Update. [Guide](docs/guide.md#settings--folders-presets-recorder-setup-update) |
 
 More tools are under **Advanced**: [Library](docs/library.md), [Looks and Template Editor](docs/editor-and-looks.md),
 [Card Maker](Card_Maker/README.md), [BG Remover](BG_Remover/README.md), [Music Video](docs/music-video.md),
 [Phase Study](docs/phase-study.md) and [Score History](docs/guide.md#-score-history).
+
+## Updating
+1. Download the new zip and **Extract all…** into a **new** folder. Never extract it over your current folder: that would
+   replace the files you changed in the app (calendar, descriptions, looks, Library lists, templates).
+2. Start `Honkai Studio.bat` in the new folder, open **Settings › Update › Import from a previous version** (Setup offers it
+   too) and pick your old folder. Your settings, history, YouTube sign-in, cards, Library pictures, templates and projects
+   are copied; the files you edited in the app are merged (your changes stay, the new version's additions come in).
+   Click **Restart Honkai Studio**.
+3. Run `Recorder\setup.bat` once in the new folder (the Recorder's shortcuts point at the folder it ran from).
+
+The old folder is never changed: delete it yourself once everything is there. **Settings › Update** shows your version and
+opens the Releases page (the app never checks for updates by itself). [Details](docs/guide.md#updating).
 
 ## Publish on YouTube (optional)
 You can skip this. After a render, the `.txt` next to the video holds the title, description and tags: paste them into

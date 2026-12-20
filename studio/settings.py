@@ -7,7 +7,8 @@
            folders the picture extraction reads (studio.folders, animestudio.gamelib)
   Presets  each preset's titles, tags and description lines, and the server tag of titles (studio.presetspage)
   Recorder its hotkeys, the games it follows, the screen size and encoder it detected (studio.setuppage)
-  Setup    the first-run steps (studio.setuppage, studio.firstrun): shown instead of the last mode on a first run"""
+  Setup    the first-run steps (studio.setuppage, studio.firstrun): shown instead of the last mode on a first run
+  Update   the version, how to update, Import from a previous version (studio.updatepage, studio.migrate)"""
 from __future__ import annotations
 
 import os
@@ -27,13 +28,15 @@ from studio.switcher import draw_switch
 from studio.folders import FOLDERS, same
 from studio.presetspage import PresetsPage
 from studio.setuppage import SetupPage
+from studio.updatepage import UpdatePage
 from studio.look import (SIDE_W, SIDEBAR, DIM, FAINT, GOLD, GOLD_HEX, WHITE, YELLOW, Paint, backdrop, ribbon_band,
                           rounded_picture)
 from videomaker.launcher import Recordings
 from videomaker.tgpage import PANEL_TINT
 
 PAGES = [("look", "\ue771", N_("Look")), ("language", "\ue774", N_("Language")), ("folders", "folder", N_("Folders")),
-         ("presets", "\ue8a5", N_("Presets")), ("recorder", "\ue714", N_("Recorder")), ("setup", "\ue8fb", N_("Setup"))]
+         ("presets", "\ue8a5", N_("Presets")), ("recorder", "\ue714", N_("Recorder")), ("setup", "\ue8fb", N_("Setup")),
+         ("update", "\ue777", N_("Update"))]
 
 
 def pictures_filter() -> list[tuple[str, str]]:
@@ -47,7 +50,7 @@ def _open(path) -> Image.Image | None:
         return None
 
 
-class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
+class Settings(PresetsPage, SetupPage, UpdatePage, CanvasPage, tk.Frame):
     notices = Recordings.notices
     round_button = Recordings.round_button
     big_button = Recordings.big_button
@@ -297,6 +300,8 @@ class Settings(PresetsPage, SetupPage, CanvasPage, tk.Frame):
             return self.layout_presets(p, w, h)
         if self.page == "setup":
             return self.layout_setup(p, w, h)
+        if self.page == "update":
+            return self.layout_update(p, w, h)
 
         cur = ap.wallpaper_path()
         self.header(p, [_("Background"), cur.name if cur else _("violet sky"),

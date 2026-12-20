@@ -3,7 +3,7 @@
 Start with the [README](../README.md) for the short version. These pages hold the details.
 
 **For users**
-- [guide.md](guide.md): the full user guide (every mode and page, getting started, YouTube upload setup).
+- [guide.md](guide.md): the full user guide (every mode and page, getting started, updating, YouTube upload setup).
 - [requirements.md](requirements.md): what you need, what is optional, game language, screens and servers.
 - [recordings-details.md](recordings-details.md): how recordings are read (scores, teams, cycles, modes).
 - [card-details.md](card-details.md): the Card step (columns, looks, face placement, sizes, fast renderer).

@@ -435,9 +435,13 @@ class Shell(BaseTk):
             if name == "recorder":
                 d = ROOT / "Recorder"
                 pyw = d / ".venv" / "Scripts" / "pythonw.exe"
-                if not pyw.exists():
-                    os.startfile(d / "setup.bat")
-                    return say(_("Recorder: first run, setting it up…"))
+                if getattr(self, "_recorder_setup", None) is not None:
+                    return say(_("Recorder setup is still running: see its window."))
+                if not pyw.exists() or (d / ".venv" / "setup_failed.txt").exists():   # setup.bat writes it on failure
+                    self._recorder_setup = subprocess.Popen(["cmd", "/c", "call", str(d / "setup.bat")], cwd=str(d),
+                                                            creationflags=subprocess.CREATE_NEW_CONSOLE)
+                    self.after(1000, self._recorder_setup_wait)
+                    return say(_("Recorder: first run, setting it up in its own window…"))
                 subprocess.Popen([str(pyw), str(d / "app.py")], cwd=str(d))
                 try:
                     from studio import recorderkeys as rk
@@ -452,6 +456,24 @@ class Shell(BaseTk):
                 say(_("Opening the Template Generator (GIMP)…"))
         except OSError as e:
             say(_("Could not start it: {error}").format(error=e))
+
+    def _recorder_setup_wait(self):
+        """Recorder\\setup.bat's window closed: start the Recorder, or say that the setup failed."""
+        p = getattr(self, "_recorder_setup", None)
+        if p is None:
+            return
+        if p.poll() is None:
+            self.after(1000, self._recorder_setup_wait)
+            return
+        self._recorder_setup = None
+        d = ROOT / "Recorder"
+        if (d / ".venv" / "Scripts" / "pythonw.exe").exists() and not (d / ".venv" / "setup_failed.txt").exists():
+            return self.run_tool("recorder")
+        print(f"Recorder setup failed (exit code {p.returncode})")
+        view = self.views.get(self.active)
+        if view is not None and hasattr(view, "redraw_later"):
+            view.message = _("⚠ Recorder setup failed: its window said why. Click Recorder to try again.")
+            view.redraw_later()
 
     # ------------------------------------------------------------ closing
     def close(self):
@@ -471,6 +493,8 @@ class Shell(BaseTk):
 
 
 def run(mode: str = "", **opts):
+    from studio import errorlog
+    errorlog.install()                                    # main.py did it already: harmless again (log + error boxes)
     set_app_id()
     try:   # sharp on scaled screens (125 %, 150 %…): the layout is scaled by hand (Paint)
         import ctypes

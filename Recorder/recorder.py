@@ -28,6 +28,7 @@ from pathlib import Path
 from audio import CUSHION_S, AudioCapture, AudioFeeder, clock_anchor
 import detect
 from config import APP_DIR
+from lang import _
 
 log = logging.getLogger("recorder")
 CREATE_NO_WINDOW = 0x08000000
@@ -377,8 +378,9 @@ class CaptureEngine:
                 self._stopping = False
                 self._start_pipeline()
         if first or running:
-            self.notify("Game window detected" if first else "Game window moved",
-                        f"{app}: capturing {crop[0]}x{crop[1]} at ({crop[2]}, {crop[3]})")
+            self.notify(_("Game window detected") if first else _("Game window moved"),
+                        _("{app}: capturing {w}x{h} at ({x}, {y})").format(app=app, w=crop[0], h=crop[1], x=crop[2],
+                                                                           y=crop[3]))
         self.on_state()
 
     def _auto_size(self):
@@ -407,7 +409,8 @@ class CaptureEngine:
             if name in available:
                 return name
             log.warning("%s not available in this FFmpeg build, using CPU encoder", name)
-            self.notify("Encoder", f"{name} not available - falling back to CPU encoding (slower).", error=True)
+            self.notify(_("Encoder"), _("{name} not available - falling back to CPU encoding (slower).").format(
+                name=name), error=True)
         return detect.CPU[codec]
 
     def _hw(self) -> bool:
@@ -546,11 +549,12 @@ class CaptureEngine:
                     self._teardown()
                     self._restarts += 1
                     if self._restarts <= 5:
-                        self.notify("Capture restarted", "The capture process stopped and was restarted.", error=True)
+                        self.notify(_("Capture restarted"), _("The capture process stopped and was restarted."),
+                                    error=True)
                         threading.Thread(target=self._start_pipeline, daemon=True).start()
                     else:
                         self.replay_on = self.recording = False
-                        self.notify("Capture failed", "FFmpeg keeps crashing - see app.log.", error=True)
+                        self.notify(_("Capture failed"), _("FFmpeg keeps crashing - see app.log."), error=True)
                         self.on_state()
                         continue
                 self._cleanup()
@@ -609,7 +613,7 @@ class CaptureEngine:
                 self._kill_proc()
             self._audio.close()
             self._audio = None
-            self.notify("Capture failed", "Could not start screen capture. See app.log.", error=True)
+            self.notify(_("Capture failed"), _("Could not start screen capture. See app.log."), error=True)
             return False
 
     def _wait_first_segment(self, start_number: int) -> bool:
@@ -666,7 +670,7 @@ class CaptureEngine:
                 self._stopping = True
                 self._teardown()
                 self._t0 = None
-                for _, p in self._segments():
+                for _i, p in self._segments():
                     try:
                         p.unlink()
                     except OSError:
@@ -682,10 +686,10 @@ class CaptureEngine:
             with self._lock:
                 self.replay_on = False
         elif on:
-            self.notify("Instant Replay on", f"Last {self.cfg['replay_seconds']} s are kept. "
-                        f"Press {self.cfg['hotkeys']['save_replay'].upper()} to save.")
+            self.notify(_("Instant Replay on"), _("Last {n} s are kept. Press {keys} to save.").format(
+                n=self.cfg['replay_seconds'], keys=self.cfg['hotkeys']['save_replay'].upper()))
         else:
-            self.notify("Instant Replay off", "")
+            self.notify(_("Instant Replay off"), "")
         self.on_state()
 
     def toggle_replay(self):
@@ -712,7 +716,8 @@ class CaptureEngine:
             self.record_from = max(0, self._newest_index())
             self.record_started = time.time()
             log.info("Recording from segment %d (%s)", self.record_from, self.record_app)
-        self.notify("Recording started", f"Press {self.cfg['hotkeys']['toggle_record'].upper()} to stop.")
+        self.notify(_("Recording started"), _("Press {keys} to stop.").format(
+            keys=self.cfg['hotkeys']['toggle_record'].upper()))
         self._beep()
         self.on_state()
 
@@ -753,7 +758,7 @@ class CaptureEngine:
     def save_replay(self):
         with self._lock:
             if not self.replay_on:
-                self.notify("Instant Replay is off", "Turn it on first.", error=True)
+                self.notify(_("Instant Replay is off"), _("Turn it on first."), error=True)
                 return
         app = foreground_app_name()
         self._beep()
@@ -792,7 +797,7 @@ class CaptureEngine:
     def _export(self, segs: list[tuple[int, Path]], kind: str, app: str, tail_seconds: int | None,
                 started: float | None = None):
         if not segs:
-            self.notify("Nothing to save", "No video in the buffer yet.", error=True)
+            self.notify(_("Nothing to save"), _("No video in the buffer yet."), error=True)
             return
         self._reload_output_dir()
         out_dir = Path(self.cfg["output_dir"])
@@ -808,7 +813,7 @@ class CaptureEngine:
         tmp = out.with_suffix(".ts.part")
         try:
             with open(tmp, "wb") as w:            # MPEG-TS segments can be byte-concatenated
-                for _, p in segs:
+                for _i, p in segs:
                     with open(p, "rb") as r:
                         shutil.copyfileobj(r, w, 1 << 20)
         finally:
@@ -841,13 +846,14 @@ class CaptureEngine:
             seconds = self._write_sidecar(out, kind, app, len(segs), tail_seconds, started)
             threading.Thread(target=self._frame_check, args=(out, seconds), daemon=True, name="frame-check").start()
             self.last_folder = out_dir
-            self.notify(f"{kind} saved", str(out))
+            self.notify(_("Recording saved") if kind == "Recording" else _("Replay saved"), str(out))
             self.on_saved()
         else:
             keep = out.with_suffix(".ts")
             tmp.replace(keep)
             log.error("Remux failed: %s", res.stderr)
-            self.notify(f"{kind} saved as .ts", f"MP4 conversion failed; raw file kept: {keep}", error=True)
+            self.notify(_("Recording saved as .ts") if kind == "Recording" else _("Replay saved as .ts"),
+                        _("MP4 conversion failed; raw file kept: {file}").format(file=keep), error=True)
 
     def _write_sidecar(self, out: Path, kind: str, app: str, n_segs: int, tail_seconds: int | None,
                        started: float | None) -> float:
@@ -899,9 +905,10 @@ class CaptureEngine:
             log.warning("Could not add the frame check to %s: %s", side, e)
         if res["unique_fps"] < ratio * fps and time.time() - self._fps_warned > 600:   # (once per 10 min at most)
             self._fps_warned = time.time()
-            self.notify(f"Only {res['unique_fps']:.0f} of {fps} fps",
-                        f"{out.name}: the game or the capture couldn't keep {fps} fps (judder). Check the game's "
-                        f"FPS limit, lower its graphics, or switch a laptop to dGPU-only / MUX mode.", error=True)
+            self.notify(_("Only {n} of {fps} fps").format(n=f"{res['unique_fps']:.0f}", fps=fps),
+                        _("{file}: the game or the capture couldn't keep {fps} fps (judder). Check the game's "
+                          "FPS limit, lower its graphics, or switch a laptop to dGPU-only / MUX mode.").format(
+                            file=out.name, fps=fps), error=True)
 
     def _ffprobe(self) -> str:
         probe = Path(self.ffmpeg).with_name("ffprobe.exe")
@@ -915,7 +922,7 @@ class CaptureEngine:
                                capture_output=True, text=True, timeout=20, creationflags=CREATE_NO_WINDOW)
             out = {}
             for line in r.stdout.split():
-                kind, _, t = line.partition(",")
+                kind, _sep, t = line.partition(",")
                 if t and t != "N/A" and kind not in out:
                     out[kind] = float(t)
             return out

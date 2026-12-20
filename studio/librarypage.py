@@ -376,7 +376,7 @@ class LibraryPage(CanvasPage, tk.Frame):
         else:
             first = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
             self.need_settings = "Settings" in first or "not found" in first
-            self.message = _("⚠ Update failed: {error}").format(error=first)
+            self.message = _("⚠ Update failed: {error}").format(error=gamelib.tr_status(first, _))
         self.redraw_later()
 
     def open_settings(self):

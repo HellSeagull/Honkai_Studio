@@ -17,8 +17,11 @@ import argparse
 import sys
 from pathlib import Path
 
-from videomaker import description
-from videomaker.engine import DEFAULT_SETTINGS, PresetBook, Project, Renderer, default_rules_path, output_for, plan, plan_music, scan_folder
+from studio import errorlog
+errorlog.install()        # logs/honkai_studio.log + error boxes: under pythonw errors would vanish (a crash at start too)
+
+from videomaker import description   # noqa: E402
+from videomaker.engine import DEFAULT_SETTINGS, PresetBook, Project, Renderer, default_rules_path, output_for, plan, plan_music, scan_folder  # noqa: E402
 
 
 def study_cli(argv):

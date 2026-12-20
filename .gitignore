@@ -100,3 +100,4 @@ animestudio/work/
 
 # Release zips (tools/make_release.py)
 dist/
+logs/

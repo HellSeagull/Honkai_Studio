@@ -292,7 +292,15 @@ class SetupPage:
                   "typed into a settings file.")
         lines = p.wrap(intro, 10, "", X1 - X, 3)
         p.text(X, y, "\n".join(lines), 10, fill=DIM)
-        y += len(lines) * p.line_h(10) + 24
+        y += len(lines) * p.line_h(10) + 14
+        # a new version unzipped next to the old one: its things come over with Settings › Update › Import
+        label = _("Updating? Import from a previous version…")
+        bw = min(X1 - X, max(260, p.tw(label, 9, "semi") + 50))
+        self.pill_button(p, (X, y, X + bw, y + 32), label, lambda: self.show_page("update"), "setup:import", size=9)
+        if X1 - X - bw > 120:
+            p.text(X + bw + 14, y + 16, _("Your settings, cards and pictures from the old folder, nothing to retype."),
+                   8, fill=FAINT, width=X1 - X - bw - 14, lines=2, anchor="w")
+        y += 32 + 22
         self.label(p, X, y, _("WHICH GAMES DO YOU PLAY?"), X1 - X)
         y = self.game_cards(p, X, X1, y + 30)
         p.text(X, y + 14, _("Click a game to leave it out (or back in)."), 8, fill=FAINT, width=X1 - X, lines=1)

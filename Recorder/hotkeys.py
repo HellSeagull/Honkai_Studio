@@ -4,6 +4,8 @@ import logging
 import threading
 from ctypes import wintypes
 
+from lang import _
+
 log = logging.getLogger("hotkeys")
 user32 = ctypes.windll.user32
 kernel32 = ctypes.windll.kernel32
@@ -72,7 +74,9 @@ class HotkeyManager(threading.Thread):
                        f"(GeForce/NVIDIA overlay?). Change it in Honkai Studio: Settings > Recorder.")
                 log.error(msg)
                 if self.on_error:
-                    self.on_error(msg)
+                    self.on_error(_("Hotkey {keys} ({name}) is already used by another program (GeForce/NVIDIA "
+                                    "overlay?). Change it in Honkai Studio: Settings › Recorder.").format(
+                        keys=combo, name=name))
         self._ready.set()
 
         msg = wintypes.MSG()

@@ -10,7 +10,7 @@ User-facing docs: `README.md` (short, for casual users; keeps a "Publish on YouT
    rounded panels, white text, yellow pill main button, round icon buttons, left icon bar). No new separate
    windows, and no HoYoverse logos. The Recorder (`Recorder\`, its own `.venv`, tray app) stays a separate program.
 2. **Paths are relative to `Honkai_Studio`.** One shared `.venv` at the root (Python 3.12) for Video Maker,
-   BG Remover and Card Maker. A new library goes into `Honkai Studio.bat`'s check/install lines.
+   BG Remover and Card Maker. A new library goes into `Honkai Studio.bat`: its `LIB_` / `PKG_` / `USE_` lines and `GROUPS`.
 3. **Pre-fill, don't make the user type.** Fill values from recordings, templates and last settings. Give automatic
    defaults and allow editing in the app. Use one pre-filled JSON, not many hand-written files.
 4. **Never delete for good.** Clean up moves files to the Recycle Bin. Preset folders, cards, `.vmproj` files and
@@ -88,6 +88,10 @@ studio/                # i18n.py (_ / N_ / ngettext, language choice: user_setti
                         # editorpage.py (Template Editor mode: draws Template_Generator/templates/<Name>/template.json)
                         # setuppage.py (Settings › Setup first-run steps + Settings › Recorder; mixin of settings.py),
                         # firstrun.py (first run detection: studio.json setup_done / user_settings.json in use),
+                        # version.py (VERSION, the one source: Settings › Update + tools/make_release.py; RELEASES_URL),
+                        # updatepage.py (Settings › Update: version, releases link, Import from a previous version) +
+                        #  migrate.py (the import: copies USER_FILES / USER_FOLDERS, merges EDITABLE app files 3-way with
+                        #  the release's .release/base/ copies, repoints old-folder paths; never writes the old folder)
                         # recorderkeys.py (Recorder\config.json hotkeys / game_process, reads Recorder config.py + detect.py)
 videomaker/             # launcher.py (Recordings: the wizard's shell — loading, navigation, paint dispatch; still re-exports
                         # the look and the model), pages/ (one mixin per step: recordings, card, clips, music, render,
@@ -123,7 +127,8 @@ Recorder/               # separate tray recorder (own .venv), writes <clip>.json
 animestudio/            # AnimeStudio CLI fork: version.py (pin), install.py, cli.py (wrapper), filters/, tools/ (names + library scripts),
                         # gamelib.py + games.json (game folders detection, update_from_game pipeline), work/ (staging, gitignored)
 rules.json              # presets SUPERSTRING / MEMORIAL / STARWARD / ANOMALY / ODYSSEY: cuts, music, description, tags
-                        # (ODYSSEY = HSR 5.0, no GIMP template / OCR: card = templates/Starter_Odyssey, preset from the folder name)
+                        # (ODYSSEY = HSR 5.0, no GIMP template / OCR: card = templates/Starter_Odyssey, preset from the folder name
+                        #  or the Recordings page's Preset picker: launcher.py preset_force)
 LICENSE, THIRD_PARTY_NOTICES.md, requirements.txt (root .venv), CONTRIBUTING.md, docs/releasing.md,
 tools/make_release.py   # release zip from tracked files only (refuses never-ship paths); dist/ is ignored
 lang/<code>.json        # interface translations (fr.json): {"English": "…"} + "_name", "_plural"; missing/empty = English

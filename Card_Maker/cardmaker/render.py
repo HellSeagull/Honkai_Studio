@@ -20,6 +20,15 @@ FONT_DIR = Path(r"C:\Windows\Fonts")
 FONTS = {"": "segoeui.ttf", "semi": "seguisb.ttf", "bold": "segoeuib.ttf", "serif": "timesbd.ttf",
          "sym": "seguisym.ttf"}
 GOLD_STAR = (245, 201, 106)
+# Texts drawn on the card follow the card's data language (db.lang, like data.TRAILBLAZER), not the interface
+# language: the card is a picture for the video, with names and stats in that language. Missing = English.
+CARD_TEXTS = {"fr": {"No light cone": "Aucun cône de lumière",
+                     "Character {id} is not in the local data. Run update-data.bat.":
+                         "Personnage {id} absent des données locales. Lancez update-data.bat."}}
+
+
+def card_text(db: D.DB, text: str) -> str:
+    return CARD_TEXTS.get(getattr(db, "lang", "en"), {}).get(text, text)
 SS = 2                                         # supersampling of round shapes
 
 
@@ -287,7 +296,8 @@ def render(db: D.DB, b: dict, meta: dict, o: dict, scale: float = 1.0) -> Image.
     ch = db.characters.get(b["charId"])
     if not ch:
         cv.rrect((0, 0, W, H), 18, (20, 24, 40, 255))
-        cv.text(W / 2, H / 2, f"Character {b['charId']} is not in the local data. Run update-data.bat.", 20,
+        cv.text(W / 2, H / 2, card_text(db, "Character {id} is not in the local data. Run update-data.bat.").format(
+            id=b['charId']), 20,
                 fill=(200, 200, 210), anchor="mm")
         return cv.img
     st = D.compute_stats(db, b)
@@ -476,7 +486,7 @@ def showcase(cv: Cv, db, b, meta, o, ch, st, el, elc):
             cv.text(cxp + 26, cyp + 11, str(v), 14, fill=WHITE, anchor="lm")
             cxp += w + 8
     else:
-        cv.text(x, y + 65, "No light cone", 16, fill=WHITE, anchor="lm", opacity=0.6)
+        cv.text(x, y + 65, card_text(db, "No light cone"), 16, fill=WHITE, anchor="lm", opacity=0.6)
 
     # stats 730-1060
     sx0, sx1 = 736, 1042
@@ -671,7 +681,7 @@ def default(cv: Cv, db, b, meta, o, ch, st, el, elc):
         cv.text(ix + bw / 2, y + 73, sup, 13, "bold", fill=(26, 26, 26), anchor="mm")
         cv.text(ix + bw + 6, y + 73, f"Lv. {lcb['level']}", 13, fill=WHITE, anchor="lm", opacity=0.85)
     else:
-        cv.text(587, y + 51, "No light cone", 14, fill=(170, 170, 170), anchor="mm")
+        cv.text(587, y + 51, card_text(db, "No light cone"), 14, fill=(170, 170, 170), anchor="mm")
     y += 102 + 10
     for i, r in enumerate(st["rows"]):
         h = 27

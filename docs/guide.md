@@ -20,7 +20,8 @@ folders), so changing mode slides the new one in at once.
 - **Library**: the pictures the cards use (characters, bosses, weapons, stigmata…), per game. See [Library](#library).
 - **Score History**: your score on each boss, video after video, per preset. See [Score History](#-score-history).
 - **Settings** (gear, under a line): the backdrop of every mode (see [Background](#background)), the interface **Language**, **Folders**, the
-  **Recorder**'s hotkeys / games / detected screen and encoder, and **Setup** (the first-run steps).
+  **Recorder**'s hotkeys / games / detected screen and encoder, **Setup** (the first-run steps) and **Update** (the version,
+  Import from a previous version: see [Updating](#updating)).
 - **Also open**: the **Recorder** (`Recorder\`, tray app, Alt+F10 saves by default) stays its own program; the switcher starts it.
 
 Very detailed descriptions (pixel sizes, shadow values, face ratios, OCR and phase details…) are in [`docs/`](README.md); each
@@ -31,8 +32,12 @@ section below ends with a "Details" link.
 You need the [requirements](requirements.md) (Windows, Python 3.12, ffmpeg for the Recorder). Nothing else is required: no GIMP, no game art,
 no YouTube account.
 
-1. **Install.** Clone the repository or download it as a ZIP and unpack it somewhere you can write to. Double-click
-   **`Honkai Studio.bat`**. The first run makes the `.venv`, installs the libraries (a few minutes, internet needed) and opens
+1. **Install.** Download the zip from the [Releases](https://github.com/HellSeagull/Honkai_Studio/releases) page (or clone
+   the repository). Right-click the zip › **Extract all…** somewhere you can write to (a `.bat` started from inside the zip
+   can't install or save anything). Double-click **`Honkai Studio.bat`** in the extracted folder; if Windows warns that it
+   came from the internet ("Windows protected your PC"), click **More info** › **Run anyway** (or, before extracting,
+   right-click the zip › Properties › **Unblock**). The interface follows the Windows display language when there is a
+   translation for it (English, Français), else English; **Settings › Language** picks one. The first run makes the `.venv`, installs the libraries (a few minutes, internet needed) and opens
    the window on **Setup** (five short steps, all pre-filled: your games, the Recorder's folder and hotkeys, your
    channel / intro / outro links, the music and video folders; ✕ skips, **Settings › Setup** brings it back). Later
    starts are instant and open the mode used last. Optional: `powershell -ExecutionPolicy Bypass -File tools\make_shortcut.ps1` adds
@@ -70,6 +75,42 @@ no YouTube account.
 
 Not in the 10 minutes: your own `.xcf` templates (GIMP 3), the Library "From game" pictures, Music Video, Score History.
 
+## Updating
+A new version is a new zip: it goes into a **new folder**, and your things come over from the old one.
+
+1. **Settings › Update** shows your version; **Newer releases on GitHub…** opens the Releases page in your browser (the app
+   never checks the internet for updates by itself). Download the new zip and right-click it › **Extract all…** into a new
+   folder (the zip's top folder is always `Honkai_Studio`, so extract it somewhere else than your current one).
+   **Never extract it over your current folder**: it would replace the app files you edited in the app (see below).
+2. Start `Honkai Studio.bat` in the new folder. Setup's first step offers **Updating? Import from a previous version…**;
+   any time later it is **Settings › Update › Choose the previous Honkai Studio folder…**. Pick the old folder (the one with
+   `Honkai Studio.bat`). The open modes save first, then the import runs:
+   - **Copied**: your settings (`user_settings.json`, `studio.json`, `musicvideo.json`, `reminders.json`), score history
+     (`history.json`), `checks.json`, the Recorder's settings (`Recorder\config.json`), the YouTube sign-in
+     (`youtube\client_secret.json`, `token.json`), BG Remover and Card Maker settings, saves and downloads, your cards
+     (`Template_Generator\output`), Library pictures (`games\<GAME>\pictures`), your own templates (`templates\<Name>`,
+     `.xcf`), backdrops (`icons\backgrounds`), the phase library (`study\library`), the preset folders' projects and intro /
+     outro music, and the downloaded tools (AI upscaler, cut-out models, AnimeStudio CLI). Rendered videos in a preset's
+     `Output` folder stay in the old folder.
+   - **Merged**: the app files you can edit in the app: `calendar.json` (This week), `rules.json` (cut and music rules),
+     `Template_Generator\descriptions.json` (template texts, tags, the **Values**), `filters.json` (Looks), each game's
+     `library.json` (Library entries) and `framing.json` (faces), and the starter templates' `template.json` (Template
+     Editor). Your changes stay and the new version's additions come in (new entries, new presets, new texts). Releases
+     after 1.1.0 carry the files they started from (`.release\base\`), so a value you never changed takes the new
+     version's. From 1.1.0 or older (or a git clone), wherever the two differ yours wins; `rules.json` is merged only if you changed it in
+     the app (`rules.json.bak` exists), and a starter `template.json` you may have changed keeps the new one and saves yours
+     next to it as `template.previous.json` (rename it to `template.json` to get your design back).
+   - Paths into the old folder in your settings and projects (the card folder, a project's rules file…) now point at the
+     new folder. A file the new folder already had (you started it before importing) is kept as `<name>.before-import.json`
+     (`-2`, `-3`… if you import again: a backup is never overwritten).
+   The report lists what was copied and merged. Click **Restart Honkai Studio**: every mode then reads your things.
+3. Run `Recorder\setup.bat` once in the new folder (its own Python environment, and its shortcuts, which point at the folder
+   it ran from). If **Start with Windows** is on for round reminders (This week › Edit calendar › Reminders), turn it off
+   and on again so Windows starts the new folder's copy. A Start-menu shortcut made with `tools\make_shortcut.ps1`: run it
+   again from the new folder.
+
+Nothing in the old folder is changed or deleted: it stays a complete backup. Delete it yourself once everything is there.
+
 ## Video Maker
 
 Builds **intro + content clips + outro** with music, cutting each clip by rules picked from its file name and its preset (SUPERSTRING, MEMORIAL, STARWARD, ANOMALY, ODYSSEY).
@@ -86,6 +127,11 @@ Open it from the recorder's tray (**Open Recordings**, or double-click its icon)
 - Every recording is read with the Windows OCR (about 5 s the first time, then cached): the boss, the score from the results screen, the team clips, the Star Rail mode.
 - Each team / fight gets its **best take** (highest score, then the newest). The other takes are the small pictures under it: click one to use it, double-click to watch it. **+N more** opens all the takes of a fight. **Uncheck** a wrong take by clicking its ✓.
 - The folder is **watched**: a new take is read as soon as the recorder has saved it.
+- **Preset** (pills under the game pills): **Auto** uses the preset the takes are read as (shown next to it), or the folder's
+  name when nothing is read; a gold dot marks the presets read in the folder. Click a preset to use it whatever the takes
+  read: takes read as another preset are left out, takes read as none go with it. **Odyssey isn't read on screen**: its
+  takes land in the Recorder's `StarRail.exe` folder with your other Star Rail takes, so pick **Odyssey** there. The choice
+  holds until another folder is shown.
 - **Make project** writes `<PRESET>\<card name>.vmproj` (intro, outro, music and settings from that preset's `<PRESET>.vmproj`, the card picture, the clips in order) and opens the Clips page. `main.py --identify FILE…` prints the same reading without the window.
 
 Details (how scores, teams, cycles and modes are read): [docs/recordings-details.md](recordings-details.md).
@@ -116,7 +162,7 @@ then fitted to cover it, and saved as `icons\background.jpg`. **Brightness of th
 72 %) is kept in `studio.json`. Every picture used is kept in `icons\backgrounds\` and shown under **Used before** (click to use it
 again). **No picture** uses the violet night sky (Video Maker: a frame of the best fight in your recordings).
 
-### Settings › Folders, Presets, Recorder, Setup
+### Settings › Folders, Presets, Recorder, Setup, Update
 - **Language**: the language of the app's pages, buttons and messages (English, Français, any `lang/*.json`). **Automatic**
   follows the Windows display language when there is a translation for it. A change shows at once; your own titles,
   descriptions and tags are never translated. Saved as `"language"` in `user_settings.json`.
@@ -125,12 +171,14 @@ again). **No picture** uses the violet night sky (Video Maker: a frame of the be
 - **Presets**: each preset's video title, Short title, second line, tags and timecode lines, with a live preview
   (sample card names, this week's values) and the placeholders it can use, plus the **server tag** (`{server_tag}`:
   `[EU]`, `[NA]`… or none). `rules.json` keeps the defaults; your texts go to `user_settings.json` (`preset_texts`,
-  `server`), so updating the app never overwrites them. **Default** puts a text back. Details:
+  `server`), so a new version doesn't overwrite them; they come over with [Updating](#updating) › Import. **Default** puts a text back. Details:
   [Rules and description](description-and-rules.md#your-own-titles-tags-and-server-tag).
 - **Recorder**: its three hotkeys (click **Change…** and press the keys: key codes, so an AZERTY number row works;
   warnings for the NVIDIA overlay's / Windows Game Bar's keys and duplicates; saved in `Recorder\config.json`, a running
   Recorder takes them within a few seconds), the games it follows, the screen size and encoder it detected, and
   **Start the Recorder** when it isn't running.
+- **Update**: the version, **Newer releases on GitHub…** (opens the Releases page), how to update and **Import from a
+  previous version**: see [Updating](#updating).
 - **Setup**: the first-run steps (games, Recorder, links, folders). Shown by itself on a first run only: when
   `studio.json` has no `"setup_done"` and `user_settings.json` holds nothing you set yet; Start or ✕ writes `"setup_done"`.
   Links go to `user_settings.json` `channel_url` / `intro_url` / `outro_url` (a preset's own `intro_url` / `outro_url`
@@ -213,7 +261,7 @@ reads differently from last time. The test files are listed in `checks.json` (ma
 Recordings listed there are never sent to the Recycle Bin by the Done step.
 
 ## Library
-One picture library per game: `Template_Generator\games\<GAME>\library.json` lists the entries, their pictures are in `pictures\<kind>\<style>\`. The Library mode shows one tab per kind and a grid of entries (search box at the top). Click an entry to rename it, set its type and (Hi3rd) default weapon and stigmata (a character / boss also its other names, hashtags and YouTube tags: a **new character** in one place, see [docs/library.md](library.md#a-new-character)), sort its pictures (**Make default**, **Own entry**, **Recycle picture**), **Add picture…** (or Ctrl+V), or **Merge into…** another entry. Every change is saved at once; nothing is deleted for good (pictures go to the Recycle Bin).
+One picture library per game: `Template_Generator\games\<GAME>\library.json` lists the entries, their pictures are in `pictures\<kind>\<style>\`. The list comes **pre-filled** (about 230 Hi3rd and 50 Star Rail characters, bosses, weapons, stigmata… with their names, short names, other names and tags), but **no picture ships** with the app (no game art): their tiles stay empty (just the name) until you add a picture, while recordings, titles and tags already use their names. The Library mode shows one tab per kind and a grid of entries (search box at the top). Click an entry to rename it, set its type and (Hi3rd) default weapon and stigmata (a character / boss also its other names, hashtags and YouTube tags: a **new character** in one place, see [docs/library.md](library.md#a-new-character)), sort its pictures (**Make default**, **Own entry**, **Recycle picture**), **Add picture…** (or Ctrl+V), or **Merge into…** another entry. Every change is saved at once; nothing is deleted for good (pictures go to the Recycle Bin).
 
 **From game** (Hi3rd and Star Rail): **Update from game** extracts the pictures of your own install with the AnimeStudio CLI (downloaded once, pinned and checked by SHA-256), names and sorts them (a few minutes, **Cancel** keeps the old ones). Then pick a picture and **Add to <entry>**, **Add to…** or **New entry**: pictures are copied, the game folders are never changed. Folders are found automatically; **Settings › Folders** changes them.
 

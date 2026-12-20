@@ -39,7 +39,8 @@ Hi3rd characters and bosses. One copy of each picture, one place to add a new ch
 keep its own extras in `modes/<MODE>/pictures/`.
 
 For the public GitHub: `games/*/pictures/` and `*.xcf` are git-ignored. The repo ships the folder structure,
-an empty `library.json` and template instructions. Each user adds their own pictures (in the app, see §4).
+a pre-filled `library.json` (entries with names and tags, no pictures: see [library.md](library.md#library)) and template
+instructions. Each user adds their own pictures (in the app, see §4).
 
 ## 2. `library.json` (per game)
 

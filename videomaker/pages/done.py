@@ -469,6 +469,12 @@ class DonePage:
                 done, failed = cleanup.recycle(trash)
                 if done:
                     report.append(ngettext("{n} file in the Recycle Bin", "{n} files in the Recycle Bin", len(done)).format(n=len(done)))
+                no_bin = [f for f in failed if not cleanup.has_recycle_bin(f)]   # kept: Windows would delete them for good
+                failed = [f for f in failed if f not in no_bin]
+                if no_bin:
+                    report.append(ngettext("⚠ {n} kept: its drive has no Recycle Bin: {names}",
+                                           "⚠ {n} kept: their drive has no Recycle Bin: {names}", len(no_bin)).format(
+                        n=len(no_bin), names=", ".join(f.name for f in no_bin[:3])))
                 if failed:
                     report.append(ngettext("⚠ {n} could not be moved (open in a player?): {names}",
                                            "⚠ {n} could not be moved (open in a player?): {names}", len(failed)).format(

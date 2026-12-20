@@ -69,6 +69,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         self.recs: dict[str, Rec] = {}
         self.choices: dict[str, str] = {}         # slot key -> chosen path (user clicks)
         self.run_pick = ""                         # preset shown when the folder holds runs of several (pills)
+        self.preset_force = ""                     # Preset picker (Recordings page): "" = Auto (read / folder name)
         self.queue: queue.Queue = queue.Queue()     # read takes, worker -> window
         self.jobs: queue.Queue = queue.Queue()      # takes to read, window -> worker
         self.gen = 0
@@ -175,6 +176,7 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
             # another folder (game pill, folder button): the last run's project, card and run pick were that
             # folder's, so every page (Done included) is worked out again from the new folder's game
             self.project_path, self.card_out, self.draft_key, self.run_pick = "", "", None, ""
+            self.preset_force = ""
         self.folder = folder
         self.cfg.data["inbox_folder"] = folder
         self.cfg.save()
@@ -295,14 +297,14 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         """The recordings of the run shown: with runs of several presets in the folder, those of the picked one
         (recordings without a preset, e.g. team clips, go with any)."""
         here = self.presets_here()
-        if len(here) < 2:
+        if len(here) < 2 and not self.preset_force:
             return list(self.recs.values())
         cur = self.preset()
         return [r for r in self.recs.values() if not (r.ident and r.ident.preset) or r.ident.preset == cur]
 
     def pick_run(self, preset: str):
         if preset != self.preset():
-            self.run_pick = preset
+            self.run_pick, self.preset_force = preset, ""
             self.project_path, self.card_out, self.draft_key = "", "", None
             self.message = ""
             self.slide(1)
@@ -420,7 +422,8 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         cols, loose = self.slots()
         missing = [s.title for c in cols for s in c if not s.takes]
         if not cols:
-            return idf.ocr_problem() or _("Nothing recognised yet. Is this the recorder's folder?")
+            problem = idf.ocr_problem()             # English texts (identify.py, N_): shown translated
+            return _(problem) if problem else _("Nothing recognised yet. Is this the recorder's folder?")
         if missing:
             return _("Missing: {list}").format(list=", ".join(missing))
         if not any(s.chosen for c in cols for s in c):
@@ -536,9 +539,12 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
             gx -= tw + 10
         if not any(os.path.normcase(recorder_folder(e)) == os.path.normcase(self.folder) for e, _x in GAMES):
             p.text(gx - 6, 44, self.short_folder(), 9, fill=FAINT, anchor="e")
-        # runs of several presets in the folder (e.g. Memorial + Superstring): one pill each, under the games
+        # under the games: the Preset picker (Recordings page); elsewhere, runs of several presets in the folder
+        # (e.g. Memorial + Superstring): one pill each
         here = self.presets_here()
-        if len(here) > 1:
+        if self.page == "video":
+            self.preset_picker(p, w, 128 + p.tw(self.headline(), 30, "semi") + 24, here)
+        elif len(here) > 1:
             cur, rx = self.preset(), w - 102
             for pr in reversed(sorted(here)):
                 label = PRESET_NAMES.get(pr, pr.title())
@@ -564,6 +570,44 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         if self.page == "render":
             return self.layout_render(p, w, h, cols)
         return self.layout_video(p, w, h, card, cols, loose)
+
+    def preset_picker(self, p, w, left: float, here: list[str]):
+        """Preset: [Auto · read one] [each rules.json preset…], right-aligned under the game pills. The chosen one is
+        yellow; a gold dot marks the presets the takes were read as."""
+        auto = self.auto_preset()
+        items = [("", _("Auto") + (f" · {PRESET_NAMES.get(auto, auto.title())}" if auto else ""))]
+        items += [(pr, PRESET_NAMES.get(pr, pr.title())) for pr in self.book.names]
+        caption = _("Preset")
+        right = w - 102
+        for size, pad, show_caption in ((9, 26, True), (8, 18, True), (8, 18, False)):
+            widths = [pad + p.tw(t, size, "semi") + (10 if pr in here else 0) for pr, t in items]
+            cap_w = p.tw(caption, size) + 10 if show_caption else 0
+            total = sum(widths) + 8 * (len(widths) - 1) + cap_w
+            if right - total >= left:
+                break
+        if right - total < left:                   # still too wide: equal shares, each label cut to fit
+            share = max(40.0, (right - left - cap_w - 8 * (len(items) - 1)) / len(items))
+            widths = [share] * len(items)
+            total = sum(widths) + 8 * (len(widths) - 1) + cap_w
+        x = max(left, right - total)
+        if show_caption:
+            p.text(x, 84, caption, size, fill=FAINT, anchor="w")
+            x += cap_w
+        for (pr, label), tw in zip(items, widths):
+            box = (x, 70, x + tw, 98)
+            on = pr == self.preset_force
+            hot = self.hover_key == f"preset:{pr}"
+            if on:
+                p.pill(box, (255, 225, 74, 235))
+            else:
+                p.glass(box, 14, tint=(255, 255, 255, 46 if hot else 22))
+            dot = 10 if pr in here else 0
+            if dot:
+                p.circle(x + 13, 84, 7, (28, 24, 56, 255) if on else GOLD + (255,))
+            p.text(x + dot + (tw - dot) / 2, 84, self.fit(label, size, "semi", tw - dot - 12), size, "semi",
+                   fill="#1c1838" if on else WHITE, anchor="center")
+            self.hits.append((box, lambda pr=pr: self.pick_preset(pr), f"preset:{pr}"))
+            x += tw + 8
 
     def side_box(self, w, h) -> tuple:
         """The right column (Recordings): under the top bar, above the yellow button."""
@@ -631,7 +675,26 @@ class Recordings(RecordingsPage, CardPage, ClipsPage, MusicPage, RenderPage, Don
         self.message = _("Render is still in Video Maker's window: the Render button on the Music page opens it.")
         self.redraw()
 
+    def pick_preset(self, preset: str):
+        """The Preset picker: "" = Auto, else this preset whatever the takes read (ODYSSEY, which the screen reading
+        doesn't know, in the Recorder's StarRail.exe folder). Takes read as another preset are left out of the run;
+        takes read as no preset go with it. Kept until another folder is shown."""
+        if preset == self.preset_force:
+            return
+        before = self.preset()
+        self.preset_force = preset
+        if self.preset() != before:
+            self.project_path, self.card_out, self.draft_key = "", "", None
+            self.slide(1)
+        self.message = (_("Preset: {preset}, whatever the takes read. Auto goes back to reading them.").format(
+            preset=PRESET_NAMES.get(preset, preset.title())) if preset else self.summary())
+        self.redraw_later()
+
     def preset(self) -> str:
+        return self.preset_force or self.auto_preset()
+
+    def auto_preset(self) -> str:
+        """The preset the takes are read as (the most common one, or the run picked), else the folder's name."""
         if self.run_pick and self.run_pick in self.presets_here():
             return self.run_pick
         presets = [r.ident.preset for r in self.recs.values() if r.ident and r.ident.preset]

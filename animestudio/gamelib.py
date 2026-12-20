@@ -60,16 +60,46 @@ STATUS_TEXTS = [
     (r"(?P<game>.+): (?P<n>\d+) pictures extracted, (?P<lib>\d+) in the library, (?P<chars>\d+) characters(?P<more>.*) "
      r"named \((?P<s>\d+) s\)\.",
      N_("{game}: {n} pictures extracted, {lib} in the library, {chars} characters{more} named ({s} s).")),
+    (r"Light cone / relic names skipped: (?P<reason>.*)", N_("Light cone / relic names skipped: {reason}")),
+    (r"Asset map: (?P<line>.*)", N_("Asset map: {line}")),
+    # the first line of a GameLibError (the Library page shows it after "Update failed:"); specific ones first
+    (r"(?P<what>Names|Text map|Item names|Library) failed \(exit code (?P<code>-?\d+)\):",
+     N_("{what} failed (exit code {code}):")),
+    (r"(?P<game>.+) folder not found: set it in Settings › Folders\.",
+     N_("{game} folder not found: set it in Settings › Folders.")),
+    (r"(?P<game>.+) data cache not found: set it in Settings › Folders \(start the game once so it fills it\)\.",
+     N_("{game} data cache not found: set it in Settings › Folders (start the game once so it fills it).")),
+    (r"(?P<game>.+) bundle folder not found: (?P<path>.+)", N_("{game} bundle folder not found: {path}")),
+    (r"(?P<game>.+) data cache not found: (?P<path>.+)", N_("{game} data cache not found: {path}")),
+    (r"AnimeStudio exported no pictures from (?P<path>.+): is it the right folder\?",
+     N_("AnimeStudio exported no pictures from {path}: is it the right folder?")),
+    (r"Star Rail's English text map not found \(no files in (?P<path>.+)\)\. Start the game once so it downloads "
+     r"its data, or check the Star Rail folder in Settings › Folders\.",
+     N_("Star Rail's English text map not found (no files in {path}). Start the game once so it downloads its data, "
+        "or check the Star Rail folder in Settings › Folders.")),
+    (r"Star Rail's avatar table not found: no file in (?P<path>.+) lists avatar icons\.",
+     N_("Star Rail's avatar table not found: no file in {path} lists avatar icons.")),
+    (r"Star Rail's DesignData folder not found: (?P<path>.+)\. Check the Star Rail folder in Settings › Folders\.",
+     N_("Star Rail's DesignData folder not found: {path}. Check the Star Rail folder in Settings › Folders.")),
+    (r"No Star Rail character names found in (?P<path>.+) \(the game's data layout may have changed\)\.",
+     N_("No Star Rail character names found in {path} (the game's data layout may have changed).")),
+    (r"The names step wrote no (?P<file>.+)\.", N_("The names step wrote no {file}.")),
+    # a tool's own output line, after its step's name (the line itself is CLI output: never translated)
+    (r"(?P<what>Names|Text map|Item names|Library): (?P<line>.*)", N_("{what}: {line}")),
 ]
+TOOL_STEPS = (N_("Names"), N_("Text map"), N_("Item names"), N_("Library"))   # _run_tool's `what`, shown translated
 
 
 def tr_status(text: str, tr) -> str:
-    """A status line (see STATUS_TEXTS) through the translator tr (studio.i18n._); other lines (the tools' own
-    output, "Asset map: …") stay as they are."""
+    """A status line or an error's first line (see STATUS_TEXTS) through the translator tr (studio.i18n._); the
+    values in it (paths, game titles, the tools' own output) stay as they are, other lines too."""
     for rx, tpl in STATUS_TEXTS:
         m = re.fullmatch(rx, text)
         if m:
-            return tr(tpl).format(**m.groupdict())
+            values = m.groupdict()
+            if values.get("what") in TOOL_STEPS:
+                values["what"] = tr(values["what"])
+            return tr(tpl).format(**values)
     return text
 
 PACKAGE = Path(__file__).resolve().parent

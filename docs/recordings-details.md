@@ -8,8 +8,18 @@ Open it from the recorder's tray (**Open Recordings**, or double-click its icon)
   watch it, Esc or a click outside closes it.
 - **Uncheck a take** (a wrong reading or pick): click the checked one (✓) again. The fight or team is then left out of the
   project ("left out" on the ribbon) until you click one of its takes. A fight or team with no take at all still blocks Make project.
-- Runs of **several presets in one folder** (e.g. Memorial Arena and Superstring takes in `Videos\BH3`): one pill per preset under
-  the game pills, the newest run first; each shows only its own takes (recordings without a preset, like team clips, go with any).
+- **Preset picker** (Recordings page, pills under the game pills): `Preset: Auto · <read preset>` then every preset of
+  `rules.json`. **Auto** = the preset most takes are read as (a tie goes to the newest take's), else the folder's path
+  (the deepest folder whose name holds a preset name, e.g. `…\ODYSSEY\`). A gold dot marks each preset some take was read as. Clicking a
+  preset overrides the reading: the run is that preset's, takes read as another preset are left out ("Not used"), takes read
+  as no preset (team clips, unrecognised modes) go with it, and Make project / the card / the description follow it. It is
+  kept in memory until another folder is shown (game pill or 📁), not saved.
+- **ODYSSEY** (Star Rail 5.0) is **not recognised by the OCR** (no HUD words for it yet). Its takes go to the Recorder's
+  `StarRail.exe` folder like the others, where any Starward / Anomaly take read there would win Auto and a folder name can't
+  help: pick **Odyssey** in the Preset picker (or keep the takes in a folder whose name holds ODYSSEY, then Auto finds it).
+- Runs of **several presets in one folder** (e.g. Memorial Arena and Superstring takes in `Videos\BH3`): on Recordings, the
+  Preset picker chooses the run (Auto = the most common); on the other steps one pill per preset read shows under the game
+  pills. Each run shows only its own takes (recordings without a preset, like team clips, go with any).
 - Memorial Arena **team clips before the card exists** ("no card yet"): Team 1, 2, 3 in recording order, each above the fight
   of the same rank. Once the card is made (its "Team N:" lines), they are matched with their team by the names read.
 - The **results score** is voted frame by frame over the last seconds of the take (a frame caught while the score still counts

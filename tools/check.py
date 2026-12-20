@@ -10,10 +10,12 @@ What is read comes from checks.json at the root (yours, not shared: it lists you
     {
       "identify":  ["C:/Videos/BH3 test set", "C:/Videos/one take.mkv"],   recordings (files or folders)
       "charsheet": ["C:/Pictures/HSR Char Sheet"],                        character cards (files or folders)
+      "cards":     "C:/Videos/cards",                                    optional card folder for identify
       "expected":  {...}                                                    written by --save
     }
 
-A missing checks.json is created with empty lists. Recordings are read without the cache (slow but
+Identify links names to a card: "cards" if set, else tools/check_cards (a small test card kept in git,
+text only), never the live card folder. A missing checks.json is created with empty lists. Recordings are read without the cache (slow but
 honest: a cached answer would hide a broken reader). Only differences are printed.
 """
 from __future__ import annotations
@@ -58,11 +60,10 @@ def expand(entries: list[str], exts: set[str]) -> list[Path]:
     return out
 
 
-def read_identify(files: list[Path]) -> dict:
+def read_identify(files: list[Path], cards: str | None = None) -> dict:
     from videomaker.engine import PresetBook, default_rules_path
     from videomaker import identify
-    from videomaker.musicpicker import UserConfig
-    card_folder = UserConfig().card_folder
+    card_folder = cards or str(ROOT / "tools" / "check_cards")
     book = PresetBook(default_rules_path())
     dj = book.description(book.names[0])[0].get("descriptions_json")
     out = {}
@@ -108,7 +109,7 @@ def main(argv: list[str]) -> int:
     videos = expand(cfg.get("identify", []), VIDEO)
     if videos:
         print(f"identify: {len(videos)} recording(s), no cache…")
-        now["identify"] = read_identify(videos)
+        now["identify"] = read_identify(videos, cfg.get("cards"))
     if "--save" in argv:
         cfg["expected"] = now
         CHECKS.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")

@@ -1,0 +1,10 @@
+Honkai Impact 3rd - Memorial Arena (test card for tools/check.py)
+
+0:00 - Intro
+?:?? - Team 1: Seele, Bronya, Elysia
+?:?? - HoRB ► Alien Guard: Supplement ► 47904
+?:?? - Team 2: Elysia, Senadina
+?:?? - HLE ► Huodou ► 39986
+?:?? - Team 3: Coralie, Kiana
+?:?? - VBM ► Lantern ► 31946
+?:?? - Outro
